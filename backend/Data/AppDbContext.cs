@@ -1,0 +1,193 @@
+
+using Microsoft.EntityFrameworkCore;
+using SmartPlanner.API.Models;
+using SmartPlanner.API.Models.Enums;
+
+namespace SmartPlanner.API.Data;
+
+public class AppDbContext : DbContext
+{
+    public AppDbContext(DbContextOptions<AppDbContext> options)
+        : base(options)
+    {
+    }
+
+    public DbSet<AcademicTerm> AcademicTerms => Set<AcademicTerm>();
+    public DbSet<Course> Courses => Set<Course>();
+    public DbSet<CourseRelation> CourseRelations => Set<CourseRelation>();
+    public DbSet<CourseGroup> CourseGroups => Set<CourseGroup>();
+    public DbSet<Instructor> Instructors => Set<Instructor>();
+    public DbSet<ClassMeeting> ClassMeetings => Set<ClassMeeting>();
+
+    public DbSet<StudentPlan> StudentPlans => Set<StudentPlan>();
+    public DbSet<StudentPlanCourse> StudentPlanCourses => Set<StudentPlanCourse>();
+    public DbSet<StudentPlanPassedCourse> StudentPlanPassedCourses => Set<StudentPlanPassedCourse>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<AcademicTerm>(entity =>
+        {
+            entity.HasIndex(x => x.Code).IsUnique();
+
+            entity.Property(x => x.Status)
+                .HasConversion<string>()
+                .HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<Course>(entity =>
+        {
+            entity.HasOne(x => x.AcademicTerm)
+                .WithMany()
+                .HasForeignKey(x => x.AcademicTermId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.AcademicTermId, x.Code })
+                .IsUnique();
+
+            entity.Property(x => x.Code).HasMaxLength(20);
+            entity.Property(x => x.Name).HasMaxLength(150);
+
+            entity.Property(x => x.Type)
+                .HasConversion<string>()
+                .HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<CourseRelation>(entity =>
+        {
+            entity.HasOne(x => x.Course)
+                .WithMany()
+                .HasForeignKey(x => x.CourseId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.RelatedCourse)
+                .WithMany()
+                .HasForeignKey(x => x.RelatedCourseId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.Property(x => x.Type)
+                .HasConversion<string>()
+                .HasMaxLength(20);
+
+            entity.HasIndex(x => new { x.CourseId, x.RelatedCourseId })
+                .IsUnique();
+        });
+
+        modelBuilder.Entity<CourseGroup>(entity =>
+        {
+            entity.HasOne(x => x.Course)
+                .WithMany()
+                .HasForeignKey(x => x.CourseId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.CourseId, x.GroupNumber })
+                .IsUnique();
+        });
+
+        modelBuilder.Entity<Instructor>(entity =>
+        {
+            entity.Property(x => x.FirstName)
+                .HasMaxLength(100)
+                .IsRequired();
+
+            entity.Property(x => x.LastName)
+                .HasMaxLength(100)
+                .IsRequired();
+
+            entity.Property(x => x.PersonnelCode).HasMaxLength(50);
+            entity.Property(x => x.PhoneNumber).HasMaxLength(20);
+
+            entity.HasIndex(x => x.PersonnelCode)
+                .IsUnique()
+                .HasFilter("\"PersonnelCode\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<CourseGroup>()
+            .HasOne(x => x.Instructor)
+            .WithMany()
+            .HasForeignKey(x => x.InstructorId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<ClassMeeting>(entity =>
+        {
+            entity.HasOne(x => x.CourseGroup)
+                .WithMany(x => x.Meetings)
+                .HasForeignKey(x => x.CourseGroupId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.Property(x => x.DayOfWeek)
+                .HasConversion<string>();
+
+            entity.HasIndex(x => new
+            {
+                x.CourseGroupId,
+                x.DayOfWeek,
+                x.StartTime
+            });
+        });
+
+        modelBuilder.Entity<StudentPlan>(entity =>
+        {
+            entity.Property(x => x.Status)
+                .HasMaxLength(20)
+                .IsRequired();
+
+            entity.HasOne(x => x.AcademicTerm)
+                .WithMany()
+                .HasForeignKey(x => x.AcademicTermId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new
+            {
+                x.StudentId,
+                x.AcademicTermId
+            });
+
+            entity.HasIndex(x => new
+            {
+                x.StudentId,
+                x.AcademicTermId
+            })
+            .IsUnique()
+            .HasFilter("\"Status\" = 'Selected'");
+        });
+
+        modelBuilder.Entity<StudentPlanCourse>(entity =>
+        {
+            entity.HasOne(x => x.StudentPlan)
+                .WithMany(x => x.Courses)
+                .HasForeignKey(x => x.StudentPlanId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.Course)
+                .WithMany()
+                .HasForeignKey(x => x.CourseId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.Group)
+                .WithMany()
+                .HasForeignKey(x => x.GroupId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.StudentPlanId, x.CourseId })
+                .IsUnique();
+        });
+
+        modelBuilder.Entity<StudentPlanPassedCourse>(entity =>
+        {
+            entity.HasOne(x => x.StudentPlan)
+                .WithMany(x => x.PassedCourses)
+                .HasForeignKey(x => x.StudentPlanId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.Course)
+                .WithMany()
+                .HasForeignKey(x => x.CourseId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.StudentPlanId, x.CourseId })
+                .IsUnique();
+        });
+    }
+}

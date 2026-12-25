@@ -1,0 +1,38 @@
+﻿# .NET
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+
+# Node.js
+**/node_modules/
+**/dist/
+**/coverage/
+
+# Environment and secrets
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+
+# Production configuration
+**/appsettings.Production.json
+**/appsettings.*.Production.json
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+
+# Operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs
+*.log
+npm-debug.log*

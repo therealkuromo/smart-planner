@@ -1,0 +1,13 @@
+
+namespace SmartPlanner.API.Models;
+
+public class StudentPlanPassedCourse
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid StudentPlanId { get; set; }
+    public StudentPlan StudentPlan { get; set; } = null!;
+
+    public Guid CourseId { get; set; }
+    public Course Course { get; set; } = null!;
+}

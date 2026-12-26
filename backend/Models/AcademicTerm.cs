@@ -8,6 +8,10 @@ public class AcademicTerm
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
+    // Nullable during transition; new terms must be created under a university.
+    public Guid? UniversityId { get; set; }
+    public University? University { get; set; }
+
     [Required]
     [MaxLength(4)]
     public string Code { get; set; } = string.Empty;

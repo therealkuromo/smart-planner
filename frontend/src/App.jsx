@@ -238,7 +238,7 @@ function App() {
         return {
           id: pc.id || offering.programCourseId,
           code: pc.localCode || pc.code || "",
-          name: catalog.title || pc.name || pc.title || "درس بدون عنوان",
+          name: offering.courseTitle || offering.catalogTitle || pc.catalogTitle || catalog.title || pc.name || pc.title || "درس بدون عنوان",
           credits: pc.credits ?? 0,
           type: pc.type,
           isMandatory: pc.isMandatory,
@@ -249,7 +249,7 @@ function App() {
       setCourses(currentCourses);
       setAllCourses(programCourses.map((pc) => {
         const catalog = pc.catalogCourse || pc.catalog || {};
-        return { id: pc.id, code: pc.localCode || pc.code || "", name: catalog.title || pc.name || pc.title || "درس بدون عنوان", credits: pc.credits ?? 0 };
+        return { id: pc.id, code: pc.localCode || pc.code || "", name: pc.catalogTitle || catalog.title || pc.name || pc.title || "درس بدون عنوان", credits: pc.credits ?? 0 };
       }));
       const groupResults = await Promise.all(currentCourses.map(async (course) => {
         try {

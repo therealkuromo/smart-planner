@@ -3,7 +3,9 @@ import { toPng } from "html-to-image";
 import { jsPDF } from "jspdf";
 import "./App.css";
 
-const API = "http://localhost:5013";
+const API = import.meta.env.VITE_API_URL || "http://localhost:5013";
+const UNIVERSITY_ID = "bd158b9c-7ad1-4ee8-972b-8881a7dc42c1";
+const ACADEMIC_PROGRAM_ID = "0987b44e-1fd8-4c02-8552-bd1897fc5e95";
 
 const days = [
   { value: 0, label: "شنبه" },
@@ -218,77 +220,62 @@ function App() {
     try {
       setLoading(true);
       setError("");
-
       const activeTerm = await apiGet("/api/academic-terms/active");
-
-      if (!activeTerm?.id) {
-        throw new Error("نیمسال فعالی در سامانه تعریف نشده است.");
-      }
-
+      if (!activeTerm?.id) throw new Error("نیمسال فعالی در سامانه تعریف نشده است.");
       setTerm(activeTerm);
-
-      const currentCoursesResponse = await apiGet(
-        `/api/courses?academicTermId=${activeTerm.id}&isActive=true`,
-      );
-
-      const currentCourses = Array.isArray(currentCoursesResponse)
-        ? currentCoursesResponse
-        : [];
-
+      const [programCoursesResponse, offeringsResponse, instructorsResponse] = await Promise.all([
+        apiGet("/api/program-courses?academicProgramId=" + ACADEMIC_PROGRAM_ID + "&isActive=true"),
+        apiGet("/api/term-course-offerings?academicTermId=" + activeTerm.id + "&academicProgramId=" + ACADEMIC_PROGRAM_ID + "&isActive=true"),
+        apiGet("/api/instructors?universityId=" + UNIVERSITY_ID).catch(() => []),
+      ]);
+      const programCourses = Array.isArray(programCoursesResponse) ? programCoursesResponse : [];
+      const offerings = Array.isArray(offeringsResponse) ? offeringsResponse : [];
+      const instructors = Array.isArray(instructorsResponse) ? instructorsResponse : [];
+      const instructorById = Object.fromEntries(instructors.map((item) => [item.id, item]));
+      const currentCourses = offerings.map((offering) => {
+        const pc = offering.programCourse || programCourses.find((item) => item.id === offering.programCourseId) || {};
+        const catalog = pc.catalogCourse || pc.catalog || {};
+        return {
+          id: pc.id || offering.programCourseId,
+          code: pc.localCode || pc.code || "",
+          name: catalog.title || pc.name || pc.title || "درس بدون عنوان",
+          credits: pc.credits ?? 0,
+          type: pc.type,
+          isMandatory: pc.isMandatory,
+          offeringId: offering.id,
+          termCourseOfferingId: offering.id,
+        };
+      }).filter((course) => course.id && course.offeringId);
       setCourses(currentCourses);
-
-      let historicalCourses = [];
-
-      try {
-        const termsResponse = await apiGet("/api/academic-terms");
-
-        if (Array.isArray(termsResponse)) {
-          const previousTerms = termsResponse.filter(
-            (item) => item.id && item.id !== activeTerm.id,
-          );
-
-          const results = await Promise.allSettled(
-            previousTerms.map((item) =>
-              apiGet(`/api/courses?academicTermId=${item.id}`),
-            ),
-          );
-
-          historicalCourses = results.flatMap((result) =>
-            result.status === "fulfilled" && Array.isArray(result.value)
-              ? result.value
-              : [],
-          );
-        }
-      } catch {
-        historicalCourses = [];
-      }
-
-      setAllCourses(historicalCourses);
-
-      const groupResults = await Promise.all(
-        currentCourses.map(async (course) => {
-          try {
-            const response = await apiGet(
-              `/api/course-groups?courseId=${course.id}`,
-            );
-
-            return [course.id, Array.isArray(response) ? response : []];
-          } catch {
-            return [course.id, []];
-          }
-        }),
-      );
-
+      setAllCourses(programCourses.map((pc) => {
+        const catalog = pc.catalogCourse || pc.catalog || {};
+        return { id: pc.id, code: pc.localCode || pc.code || "", name: catalog.title || pc.name || pc.title || "درس بدون عنوان", credits: pc.credits ?? 0 };
+      }));
+      const groupResults = await Promise.all(currentCourses.map(async (course) => {
+        try {
+          const response = await apiGet("/api/term-course-offerings/" + course.offeringId + "/groups");
+          const rawGroups = Array.isArray(response) ? response : [];
+          const normalizedGroups = await Promise.all(rawGroups.map(async (group) => {
+            let meetings = Array.isArray(group.meetings) ? group.meetings : [];
+            if (!meetings.length && group.id) {
+              try {
+                const meetingResponse = await apiGet("/api/term-course-offerings/" + course.offeringId + "/groups/" + group.id + "/meetings");
+                meetings = Array.isArray(meetingResponse) ? meetingResponse : [];
+              } catch { meetings = []; }
+            }
+            const instructor = group.instructor || instructorById[group.instructorId] || null;
+            const instructorName = instructor?.fullName || [instructor?.firstName, instructor?.lastName].filter(Boolean).join(" ") || group.instructorName || "مدرس تعیین نشده";
+            return { ...group, groupNumber: group.groupNumber ?? group.number ?? "—", capacity: group.capacity ?? 0, instructor: { ...(instructor || {}), fullName: instructorName }, meetings };
+          }));
+          return [course.id, normalizedGroups];
+        } catch { return [course.id, []]; }
+      }));
       const loadedGroups = Object.fromEntries(groupResults);
-
       setGroupsByCourse(loadedGroups);
-
       await restoreSavedPlan(activeTerm, loadedGroups);
     } catch (err) {
       setError(err.message || "ارتباط با سرور برقرار نشد.");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }, [apiGet, restoreSavedPlan]);
 
   useEffect(() => {
@@ -480,6 +467,8 @@ function App() {
 
     return {
       studentId,
+      academicTermId: term.id,
+      academicProgramId: ACADEMIC_PROGRAM_ID,
       selectedCourseIds: selectedPlanCourses.map((course) => course.courseId),
       selectedGroups,
       passedCourseIds: passedCourses,
@@ -522,6 +511,8 @@ function App() {
       const data = await apiRequest("/api/planner/generate", {
         method: "POST",
         body: JSON.stringify({
+          academicTermId: term.id,
+          academicProgramId: ACADEMIC_PROGRAM_ID,
           selectedCourseIds: selectedCourses,
           passedCourseIds: passedCourses,
           minCredits: Number(minCredits),
@@ -582,6 +573,8 @@ function App() {
       const data = await apiRequest("/api/planner/validate", {
         method: "POST",
         body: JSON.stringify({
+          academicTermId: term.id,
+          academicProgramId: ACADEMIC_PROGRAM_ID,
           selectedCourseIds: selectedPlanCourses.map(
             (course) => course.courseId,
           ),
@@ -656,6 +649,8 @@ function App() {
       const validation = await apiRequest("/api/planner/validate", {
         method: "POST",
         body: JSON.stringify({
+          academicTermId: term.id,
+          academicProgramId: ACADEMIC_PROGRAM_ID,
           selectedCourseIds: selectedPlanCourses.map(
             (course) => course.courseId,
           ),

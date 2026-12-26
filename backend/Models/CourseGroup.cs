@@ -7,6 +7,10 @@ public class CourseGroup
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
+    // New groups reference a term offering; CourseId remains temporarily for legacy API compatibility.
+    public Guid? TermCourseOfferingId { get; set; }
+    public TermCourseOffering? TermCourseOffering { get; set; }
+
     public Guid CourseId { get; set; }
     public Course Course { get; set; } = null!;
 

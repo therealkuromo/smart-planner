@@ -85,6 +85,7 @@ function App() {
   const [term, setTerm] = useState(null);
   const [courses, setCourses] = useState([]);
   const [allCourses, setAllCourses] = useState([]);
+  const [courseSearch, setCourseSearch] = useState("");
   const [groupsByCourse, setGroupsByCourse] = useState({});
 
   const [selectedCourses, setSelectedCourses] = useState([]);
@@ -398,6 +399,15 @@ function App() {
     );
   }, [allCourses, courses]);
 
+  const filteredCourses = useMemo(() => {
+    const query = courseSearch.trim().toLocaleLowerCase("fa");
+    if (!query) return courses;
+    return courses.filter((course) =>
+      [course.code, course.name].some((value) =>
+        String(value || "").toLocaleLowerCase("fa").includes(query),
+      ),
+    );
+  }, [courses, courseSearch]);
   const preferredGroupList = useMemo(() => {
     return Object.entries(preferredGroups).map(([groupId, rating]) => ({
       groupId,
@@ -804,6 +814,14 @@ function App() {
             <span className="nav-icon">▤</span>
             انتخاب دروس
           </a>
+          <a className="nav-item" href="#passed-courses">
+            <span className="nav-icon">✓</span>
+            سوابق تحصیلی
+          </a>
+          <a className="nav-item" href="#groups">
+            <span className="nav-icon">▦</span>
+            گروه‌های درسی
+          </a>
           <a className="nav-item" href="#preferences">
             <span className="nav-icon">◷</span>
             ترجیحات زمانی
@@ -996,8 +1014,22 @@ function App() {
                 />
               </div>
 
+              <div className="course-search-bar">
+                <span aria-hidden="true">⌕</span>
+                <input
+                  type="search"
+                  value={courseSearch}
+                  onChange={(event) => setCourseSearch(event.target.value)}
+                  placeholder="جست‌وجوی نام یا کد درس..."
+                  aria-label="جست‌وجوی درس"
+                />
+                {courseSearch && (
+                  <button type="button" onClick={() => setCourseSearch("")}>پاک کردن</button>
+                )}
+              </div>
+
               <div className="modern-course-grid">
-                {courses.map((course) => {
+                {filteredCourses.map((course) => {
                   const checked = selectedCourses.includes(course.id);
 
                   return (
@@ -1037,11 +1069,11 @@ function App() {
                 })}
               </div>
 
-              {courses.length === 0 && (
-                <div className="empty-state">
-                  درسی برای این نیمسال ثبت نشده است.
-                </div>
-              )}
+              {courses.length === 0 ? (
+                <div className="empty-state">درسی برای این نیمسال ثبت نشده است.</div>
+              ) : filteredCourses.length === 0 ? (
+                <div className="empty-state">درسی با این نام یا کد پیدا نشد.</div>
+              ) : null}
             </section>
 
             {selectedCourses.length > 0 && (

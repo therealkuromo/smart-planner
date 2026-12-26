@@ -37,7 +37,12 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<University>(entity =>
         {
-            entity.HasIndex(x => x.Code).IsUnique();
+            entity.HasOne(x => x.University)
+                .WithMany(x => x.AcademicTerms)
+                .HasForeignKey(x => x.UniversityId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.UniversityId, x.Code }).IsUnique();
             entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
             entity.Property(x => x.Code).HasMaxLength(30).IsRequired();
         });
@@ -193,10 +198,21 @@ public class AppDbContext : DbContext
             entity.Property(x => x.PersonnelCode).HasMaxLength(50);
             entity.Property(x => x.PhoneNumber).HasMaxLength(20);
 
-            entity.HasIndex(x => x.PersonnelCode)
+            entity.HasOne(x => x.University)
+                .WithMany(x => x.Instructors)
+                .HasForeignKey(x => x.UniversityId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.UniversityId, x.PersonnelCode })
                 .IsUnique()
                 .HasFilter("\"PersonnelCode\" IS NOT NULL");
         });
+
+        modelBuilder.Entity<CourseGroup>()
+            .HasOne(x => x.TermCourseOffering)
+            .WithMany(x => x.Groups)
+            .HasForeignKey(x => x.TermCourseOfferingId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<CourseGroup>()
             .HasOne(x => x.Instructor)

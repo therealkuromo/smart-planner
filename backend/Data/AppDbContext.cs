@@ -12,6 +12,14 @@ public class AppDbContext : DbContext
     {
     }
 
+    public DbSet<University> Universities => Set<University>();
+    public DbSet<AcademicProgram> AcademicPrograms => Set<AcademicProgram>();
+    public DbSet<CatalogCourse> CatalogCourses => Set<CatalogCourse>();
+    public DbSet<CourseCode> CourseCodes => Set<CourseCode>();
+    public DbSet<ProgramCourse> ProgramCourses => Set<ProgramCourse>();
+    public DbSet<ProgramCourseRelation> ProgramCourseRelations => Set<ProgramCourseRelation>();
+    public DbSet<TermCourseOffering> TermCourseOfferings => Set<TermCourseOffering>();
+
     public DbSet<AcademicTerm> AcademicTerms => Set<AcademicTerm>();
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<CourseRelation> CourseRelations => Set<CourseRelation>();
@@ -26,6 +34,93 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<University>(entity =>
+        {
+            entity.HasIndex(x => x.Code).IsUnique();
+            entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.Code).HasMaxLength(30).IsRequired();
+        });
+
+        modelBuilder.Entity<AcademicProgram>(entity =>
+        {
+            entity.HasOne(x => x.University)
+                .WithMany(x => x.AcademicPrograms)
+                .HasForeignKey(x => x.UniversityId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.UniversityId, x.Code }).IsUnique();
+            entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.Code).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.DegreeLevel).HasMaxLength(50);
+        });
+
+        modelBuilder.Entity<CatalogCourse>(entity =>
+        {
+            entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.EnglishTitle).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<CourseCode>(entity =>
+        {
+            entity.HasOne(x => x.CatalogCourse)
+                .WithMany(x => x.Codes)
+                .HasForeignKey(x => x.CatalogCourseId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(x => new { x.Source, x.Code }).IsUnique();
+            entity.Property(x => x.Code).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Source).HasMaxLength(50).IsRequired();
+        });
+
+        modelBuilder.Entity<ProgramCourse>(entity =>
+        {
+            entity.HasOne(x => x.AcademicProgram)
+                .WithMany(x => x.ProgramCourses)
+                .HasForeignKey(x => x.AcademicProgramId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.CatalogCourse)
+                .WithMany(x => x.ProgramCourses)
+                .HasForeignKey(x => x.CatalogCourseId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.AcademicProgramId, x.LocalCode }).IsUnique();
+            entity.HasIndex(x => new { x.AcademicProgramId, x.CatalogCourseId }).IsUnique();
+            entity.Property(x => x.LocalCode).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<ProgramCourseRelation>(entity =>
+        {
+            entity.HasOne(x => x.ProgramCourse)
+                .WithMany(x => x.Relations)
+                .HasForeignKey(x => x.ProgramCourseId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(x => x.RelatedProgramCourse)
+                .WithMany()
+                .HasForeignKey(x => x.RelatedProgramCourseId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+            entity.HasIndex(x => new { x.ProgramCourseId, x.RelatedProgramCourseId }).IsUnique();
+        });
+
+        modelBuilder.Entity<TermCourseOffering>(entity =>
+        {
+            entity.HasOne(x => x.AcademicTerm)
+                .WithMany()
+                .HasForeignKey(x => x.AcademicTermId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.ProgramCourse)
+                .WithMany(x => x.Offerings)
+                .HasForeignKey(x => x.ProgramCourseId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.AcademicTermId, x.ProgramCourseId }).IsUnique();
+        });
 
         modelBuilder.Entity<AcademicTerm>(entity =>
         {

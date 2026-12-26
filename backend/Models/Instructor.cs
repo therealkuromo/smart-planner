@@ -7,6 +7,10 @@ public class Instructor
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
+    // Nullable only for legacy rows; new instructors belong to a university.
+    public Guid? UniversityId { get; set; }
+    public University? University { get; set; }
+
     [Required]
     [MaxLength(100)]
     public string FirstName { get; set; } = string.Empty;

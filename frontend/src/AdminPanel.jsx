@@ -39,8 +39,14 @@ async function api(path, options = {}) {
     try { data = JSON.parse(raw); } catch { data = raw; }
   }
   if (!response.ok) {
-    const message = typeof data === "string" ? data : data?.message || data?.Message || data?.title || data?.detail;
-    throw new Error(message || "خطای سرور (" + response.status + ")");
+    let message = typeof data === "string" ? data : data?.message || data?.Message || data?.detail;
+    if (!message && data?.errors && typeof data.errors === "object") {
+      message = Object.entries(data.errors)
+        .flatMap(([field, messages]) => (Array.isArray(messages) ? messages : [messages]).map(item => field + ": " + item))
+        .join(" | ");
+    }
+    message = message || data?.title || "خطای سرور (" + response.status + ")";
+    throw new Error(message);
   }
   return data;
 }

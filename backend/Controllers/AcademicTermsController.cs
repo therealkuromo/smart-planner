@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 
 using SmartPlanner.API.DTOs;
 using Microsoft.AspNetCore.Mvc;
@@ -197,6 +198,7 @@ public async Task<IActionResult> Activate(Guid id)
 
     return Ok(term);
 }
+    [AllowAnonymous]
 [HttpGet("active")]
 public async Task<IActionResult> GetActive()
 {

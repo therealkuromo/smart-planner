@@ -45,7 +45,7 @@ builder.Services
 builder.Services.AddAuthorization(options =>
 {
     options.FallbackPolicy = new AuthorizationPolicyBuilder()
-        .RequireAuthenticatedUser()
+        .RequireRole("Admin")
         .Build();
 });
 

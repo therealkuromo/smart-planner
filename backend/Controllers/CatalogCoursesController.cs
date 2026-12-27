@@ -36,6 +36,19 @@ public class CatalogCoursesController : ControllerBase
 
         var courses = await query
             .OrderBy(x => x.Title)
+            .Select(x => new
+            {
+                x.Id,
+                x.Title,
+                x.EnglishTitle,
+                x.Description,
+                Codes = x.Codes.Select(c => new
+                {
+                    c.Id,
+                    c.Code,
+                    c.Source
+                }).ToList()
+            })
             .ToListAsync();
 
         return Ok(courses);
@@ -46,8 +59,21 @@ public class CatalogCoursesController : ControllerBase
     {
         var course = await _db.CatalogCourses
             .AsNoTracking()
-            .Include(x => x.Codes)
-            .FirstOrDefaultAsync(x => x.Id == id);
+            .Where(x => x.Id == id)
+            .Select(x => new
+            {
+                x.Id,
+                x.Title,
+                x.EnglishTitle,
+                x.Description,
+                Codes = x.Codes.Select(c => new
+                {
+                    c.Id,
+                    c.Code,
+                    c.Source
+                }).ToList()
+            })
+            .FirstOrDefaultAsync();
 
         return course is null
             ? NotFound(new { Message = "درس در بانک جهانی پیدا نشد." })
@@ -83,7 +109,22 @@ public class CatalogCoursesController : ControllerBase
         _db.CatalogCourses.Add(course);
         await _db.SaveChangesAsync();
 
-        return CreatedAtAction(nameof(GetById), new { id = course.Id }, course);
+        return CreatedAtAction(
+            nameof(GetById),
+            new { id = course.Id },
+            new
+            {
+                course.Id,
+                course.Title,
+                course.EnglishTitle,
+                course.Description,
+                Codes = course.Codes.Select(c => new
+                {
+                    c.Id,
+                    c.Code,
+                    c.Source
+                }).ToList()
+            });
     }
 
     [HttpPut("{id:guid}")]
@@ -99,7 +140,26 @@ public class CatalogCoursesController : ControllerBase
         course.Description = Normalize(request.Description);
 
         await _db.SaveChangesAsync();
-        return Ok(course);
+
+        var response = await _db.CatalogCourses
+            .AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new
+            {
+                x.Id,
+                x.Title,
+                x.EnglishTitle,
+                x.Description,
+                Codes = x.Codes.Select(c => new
+                {
+                    c.Id,
+                    c.Code,
+                    c.Source
+                }).ToList()
+            })
+            .FirstAsync();
+
+        return Ok(response);
     }
 
     [HttpDelete("{id:guid}")]

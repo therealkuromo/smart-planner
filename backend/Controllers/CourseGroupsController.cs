@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using SmartPlanner.API.Data;
 using SmartPlanner.API.DTOs;
 using SmartPlanner.API.Models;
-using SmartPlanner.API.Models.Enums;
 
 namespace SmartPlanner.API.Controllers;
 
@@ -20,37 +19,87 @@ public class CourseGroupsController : ControllerBase
     }
 
     // GET: api/course-groups?courseId={id}
+    // GET: api/course-groups?termCourseOfferingId={id}
+    // GET: api/course-groups?academicTermId={id}
     [HttpGet]
     public async Task<IActionResult> GetAll(
-        [FromQuery] Guid courseId)
+        [FromQuery] Guid? courseId,
+        [FromQuery] Guid? termCourseOfferingId,
+        [FromQuery] Guid? academicTermId)
     {
-        if (courseId == Guid.Empty)
+        if (!courseId.HasValue &&
+            !termCourseOfferingId.HasValue &&
+            !academicTermId.HasValue)
         {
             return BadRequest(new
             {
-                Message = "شناسه درس الزامی است."
+                Message = "شناسه درس، ارائه درس یا نیمسال الزامی است."
             });
         }
 
-        var courseExists = await _db.Courses
-            .AnyAsync(x => x.Id == courseId);
-
-        if (!courseExists)
-        {
-            return NotFound(new
-            {
-                Message = "درس موردنظر پیدا نشد."
-            });
-        }
-
-        var groups = await _db.CourseGroups
+        var query = _db.CourseGroups
             .AsNoTracking()
-            .Where(x => x.CourseId == courseId)
+            .AsQueryable();
+
+        if (courseId.HasValue)
+        {
+            var courseExists = await _db.Courses
+                .AnyAsync(x => x.Id == courseId.Value);
+
+            if (!courseExists)
+            {
+                return NotFound(new
+                {
+                    Message = "درس موردنظر پیدا نشد."
+                });
+            }
+
+            query = query.Where(x =>
+                x.CourseId == courseId.Value);
+        }
+
+        if (termCourseOfferingId.HasValue)
+        {
+            var offeringExists = await _db.TermCourseOfferings
+                .AnyAsync(x => x.Id == termCourseOfferingId.Value);
+
+            if (!offeringExists)
+            {
+                return NotFound(new
+                {
+                    Message = "ارائه درس موردنظر پیدا نشد."
+                });
+            }
+
+            query = query.Where(x =>
+                x.TermCourseOfferingId == termCourseOfferingId.Value);
+        }
+
+        if (academicTermId.HasValue)
+        {
+            var termExists = await _db.AcademicTerms
+                .AnyAsync(x => x.Id == academicTermId.Value);
+
+            if (!termExists)
+            {
+                return NotFound(new
+                {
+                    Message = "نیمسال موردنظر پیدا نشد."
+                });
+            }
+
+            query = query.Where(x =>
+                x.TermCourseOffering != null &&
+                x.TermCourseOffering.AcademicTermId == academicTermId.Value);
+        }
+
+        var groups = await query
             .OrderBy(x => x.GroupNumber)
             .Select(x => new
             {
                 x.Id,
                 x.CourseId,
+                x.TermCourseOfferingId,
                 x.GroupNumber,
                 x.Capacity,
                 x.InstructorId,
@@ -103,14 +152,6 @@ public class CourseGroupsController : ControllerBase
             return NotFound(new
             {
                 Message = "درس موردنظر پیدا نشد."
-            });
-        }
-
-        if (course.AcademicTerm.Status == AcademicTermStatus.Archived)
-        {
-            return BadRequest(new
-            {
-                Message = "امکان ثبت گروه برای نیمسال بایگانی‌شده وجود ندارد."
             });
         }
 

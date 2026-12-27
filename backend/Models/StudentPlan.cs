@@ -1,4 +1,3 @@
-
 namespace SmartPlanner.API.Models;
 
 public class StudentPlan
@@ -9,6 +8,9 @@ public class StudentPlan
 
     public Guid AcademicTermId { get; set; }
     public AcademicTerm AcademicTerm { get; set; } = null!;
+
+    public Guid? AcademicProgramId { get; set; }
+    public AcademicProgram? AcademicProgram { get; set; }
 
     public string Status { get; set; } = "Draft";
 

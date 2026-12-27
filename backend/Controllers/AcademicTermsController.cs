@@ -122,7 +122,47 @@ public class AcademicTermsController : ControllerBase
 
         return NoContent();
     }
-    [HttpPost("{id:guid}/activate")]
+
+    [HttpPut("{id:guid}/university/{universityId:guid}")]
+public async Task<IActionResult> AssignUniversity(
+    Guid id,
+    Guid universityId)
+{
+    var term = await _db.AcademicTerms.FindAsync(id);
+
+    if (term is null)
+        return NotFound(new
+        {
+            Message = "نیمسال موردنظر پیدا نشد."
+        });
+
+    var universityExists = await _db.Universities
+        .AnyAsync(x => x.Id == universityId);
+
+    if (!universityExists)
+        return NotFound(new
+        {
+            Message = "دانشگاه موردنظر پیدا نشد."
+        });
+
+    if (term.UniversityId.HasValue &&
+        term.UniversityId != universityId)
+    {
+        return Conflict(new
+        {
+            Message = "این نیمسال قبلاً به دانشگاه دیگری متصل شده است."
+        });
+    }
+
+    term.UniversityId = universityId;
+    term.UpdatedAt = DateTime.UtcNow;
+
+    await _db.SaveChangesAsync();
+
+    return Ok(term);
+}
+[HttpPost("{id:guid}/activate")]
+
 public async Task<IActionResult> Activate(Guid id)
 {
     var term = await _db.AcademicTerms.FindAsync(id);
@@ -139,8 +179,10 @@ public async Task<IActionResult> Activate(Guid id)
         return Ok(term);
 
     var activeTerms = await _db.AcademicTerms
-        .Where(x => x.Status == AcademicTermStatus.Active)
-        .ToListAsync();
+    .Where(x =>
+        x.Status == AcademicTermStatus.Active &&
+        x.UniversityId == term.UniversityId)
+    .ToListAsync();
 
     foreach (var activeTerm in activeTerms)
     {

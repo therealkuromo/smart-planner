@@ -1,4 +1,3 @@
-
 using SmartPlanner.API.Models.Enums;
 
 namespace SmartPlanner.API.DTOs;
@@ -18,15 +17,21 @@ public class GeneratedPlanResponse
 
 public class GeneratedCourseResponse
 {
-    public Guid CourseId { get; set; }
+    public Guid ProgramCourseId { get; set; }
+
+    public Guid CourseId
+    {
+        get => ProgramCourseId;
+        set => ProgramCourseId = value;
+    }
+
+    public Guid GroupId { get; set; }
 
     public string Code { get; set; } = string.Empty;
 
     public string Name { get; set; } = string.Empty;
 
     public int Credits { get; set; }
-
-    public Guid GroupId { get; set; }
 
     public int GroupNumber { get; set; }
 

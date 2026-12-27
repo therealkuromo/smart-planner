@@ -1,4 +1,3 @@
-
 using System.ComponentModel.DataAnnotations;
 using SmartPlanner.API.Models.Enums;
 
@@ -6,6 +5,12 @@ namespace SmartPlanner.API.DTOs;
 
 public class GeneratePlanRequest
 {
+    [Required]
+    public Guid AcademicTermId { get; set; }
+
+    [Required]
+    public Guid AcademicProgramId { get; set; }
+
     [Required]
     public List<Guid> SelectedCourseIds { get; set; } = new();
 

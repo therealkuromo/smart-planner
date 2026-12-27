@@ -22,6 +22,43 @@ namespace SmartPlanner.API.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("SmartPlanner.API.Models.AcademicProgram", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DegreeLevel")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<Guid>("UniversityId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UniversityId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("AcademicPrograms");
+                });
+
             modelBuilder.Entity("SmartPlanner.API.Models.AcademicTerm", b =>
                 {
                     b.Property<Guid>("Id")
@@ -52,15 +89,44 @@ namespace SmartPlanner.API.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<Guid?>("UniversityId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
+                    b.HasIndex("UniversityId", "Code")
                         .IsUnique();
 
                     b.ToTable("AcademicTerms");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.CatalogCourse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<string>("EnglishTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CatalogCourses");
                 });
 
             modelBuilder.Entity("SmartPlanner.API.Models.ClassMeeting", b =>
@@ -136,6 +202,35 @@ namespace SmartPlanner.API.Migrations
                     b.ToTable("Courses");
                 });
 
+            modelBuilder.Entity("SmartPlanner.API.Models.CourseCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CatalogCourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CatalogCourseId");
+
+                    b.HasIndex("Source", "Code")
+                        .IsUnique();
+
+                    b.ToTable("CourseCodes");
+                });
+
             modelBuilder.Entity("SmartPlanner.API.Models.CourseGroup", b =>
                 {
                     b.Property<Guid>("Id")
@@ -145,7 +240,7 @@ namespace SmartPlanner.API.Migrations
                     b.Property<int>("Capacity")
                         .HasColumnType("integer");
 
-                    b.Property<Guid>("CourseId")
+                    b.Property<Guid?>("CourseId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")
@@ -157,6 +252,9 @@ namespace SmartPlanner.API.Migrations
                     b.Property<Guid?>("InstructorId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("TermCourseOfferingId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -166,6 +264,10 @@ namespace SmartPlanner.API.Migrations
 
                     b.HasIndex("CourseId", "GroupNumber")
                         .IsUnique();
+
+                    b.HasIndex("TermCourseOfferingId", "GroupNumber")
+                        .IsUnique()
+                        .HasFilter("\"TermCourseOfferingId\" IS NOT NULL");
 
                     b.ToTable("CourseGroups");
                 });
@@ -227,16 +329,99 @@ namespace SmartPlanner.API.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<Guid?>("UniversityId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PersonnelCode")
+                    b.HasIndex("UniversityId", "PersonnelCode")
                         .IsUnique()
                         .HasFilter("\"PersonnelCode\" IS NOT NULL");
 
                     b.ToTable("Instructors");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.ProgramCourse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AcademicProgramId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CatalogCourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Credits")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsMandatory")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LocalCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int?>("RecommendedSemester")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CatalogCourseId");
+
+                    b.HasIndex("AcademicProgramId", "CatalogCourseId")
+                        .IsUnique();
+
+                    b.HasIndex("AcademicProgramId", "LocalCode")
+                        .IsUnique();
+
+                    b.ToTable("ProgramCourses");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.ProgramCourseRelation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ProgramCourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RelatedProgramCourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RelatedProgramCourseId");
+
+                    b.HasIndex("ProgramCourseId", "RelatedProgramCourseId")
+                        .IsUnique();
+
+                    b.ToTable("ProgramCourseRelations");
                 });
 
             modelBuilder.Entity("SmartPlanner.API.Models.StudentPlan", b =>
@@ -331,6 +516,85 @@ namespace SmartPlanner.API.Migrations
                     b.ToTable("StudentPlanPassedCourses");
                 });
 
+            modelBuilder.Entity("SmartPlanner.API.Models.TermCourseOffering", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AcademicTermId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ProgramCourseId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProgramCourseId");
+
+                    b.HasIndex("AcademicTermId", "ProgramCourseId")
+                        .IsUnique();
+
+                    b.ToTable("TermCourseOfferings");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.University", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("Universities");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.AcademicProgram", b =>
+                {
+                    b.HasOne("SmartPlanner.API.Models.University", "University")
+                        .WithMany("AcademicPrograms")
+                        .HasForeignKey("UniversityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("University");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.AcademicTerm", b =>
+                {
+                    b.HasOne("SmartPlanner.API.Models.University", "University")
+                        .WithMany("AcademicTerms")
+                        .HasForeignKey("UniversityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("University");
+                });
+
             modelBuilder.Entity("SmartPlanner.API.Models.ClassMeeting", b =>
                 {
                     b.HasOne("SmartPlanner.API.Models.CourseGroup", "CourseGroup")
@@ -353,22 +617,39 @@ namespace SmartPlanner.API.Migrations
                     b.Navigation("AcademicTerm");
                 });
 
+            modelBuilder.Entity("SmartPlanner.API.Models.CourseCode", b =>
+                {
+                    b.HasOne("SmartPlanner.API.Models.CatalogCourse", "CatalogCourse")
+                        .WithMany("Codes")
+                        .HasForeignKey("CatalogCourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CatalogCourse");
+                });
+
             modelBuilder.Entity("SmartPlanner.API.Models.CourseGroup", b =>
                 {
                     b.HasOne("SmartPlanner.API.Models.Course", "Course")
                         .WithMany()
                         .HasForeignKey("CourseId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SmartPlanner.API.Models.Instructor", "Instructor")
                         .WithMany()
                         .HasForeignKey("InstructorId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("SmartPlanner.API.Models.TermCourseOffering", "TermCourseOffering")
+                        .WithMany("Groups")
+                        .HasForeignKey("TermCourseOfferingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Course");
 
                     b.Navigation("Instructor");
+
+                    b.Navigation("TermCourseOffering");
                 });
 
             modelBuilder.Entity("SmartPlanner.API.Models.CourseRelation", b =>
@@ -388,6 +669,54 @@ namespace SmartPlanner.API.Migrations
                     b.Navigation("Course");
 
                     b.Navigation("RelatedCourse");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.Instructor", b =>
+                {
+                    b.HasOne("SmartPlanner.API.Models.University", "University")
+                        .WithMany("Instructors")
+                        .HasForeignKey("UniversityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("University");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.ProgramCourse", b =>
+                {
+                    b.HasOne("SmartPlanner.API.Models.AcademicProgram", "AcademicProgram")
+                        .WithMany("ProgramCourses")
+                        .HasForeignKey("AcademicProgramId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartPlanner.API.Models.CatalogCourse", "CatalogCourse")
+                        .WithMany("ProgramCourses")
+                        .HasForeignKey("CatalogCourseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AcademicProgram");
+
+                    b.Navigation("CatalogCourse");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.ProgramCourseRelation", b =>
+                {
+                    b.HasOne("SmartPlanner.API.Models.ProgramCourse", "ProgramCourse")
+                        .WithMany("Relations")
+                        .HasForeignKey("ProgramCourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SmartPlanner.API.Models.ProgramCourse", "RelatedProgramCourse")
+                        .WithMany()
+                        .HasForeignKey("RelatedProgramCourseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ProgramCourse");
+
+                    b.Navigation("RelatedProgramCourse");
                 });
 
             modelBuilder.Entity("SmartPlanner.API.Models.StudentPlan", b =>
@@ -447,9 +776,47 @@ namespace SmartPlanner.API.Migrations
                     b.Navigation("StudentPlan");
                 });
 
+            modelBuilder.Entity("SmartPlanner.API.Models.TermCourseOffering", b =>
+                {
+                    b.HasOne("SmartPlanner.API.Models.AcademicTerm", "AcademicTerm")
+                        .WithMany()
+                        .HasForeignKey("AcademicTermId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartPlanner.API.Models.ProgramCourse", "ProgramCourse")
+                        .WithMany("Offerings")
+                        .HasForeignKey("ProgramCourseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AcademicTerm");
+
+                    b.Navigation("ProgramCourse");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.AcademicProgram", b =>
+                {
+                    b.Navigation("ProgramCourses");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.CatalogCourse", b =>
+                {
+                    b.Navigation("Codes");
+
+                    b.Navigation("ProgramCourses");
+                });
+
             modelBuilder.Entity("SmartPlanner.API.Models.CourseGroup", b =>
                 {
                     b.Navigation("Meetings");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.ProgramCourse", b =>
+                {
+                    b.Navigation("Offerings");
+
+                    b.Navigation("Relations");
                 });
 
             modelBuilder.Entity("SmartPlanner.API.Models.StudentPlan", b =>
@@ -457,6 +824,20 @@ namespace SmartPlanner.API.Migrations
                     b.Navigation("Courses");
 
                     b.Navigation("PassedCourses");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.TermCourseOffering", b =>
+                {
+                    b.Navigation("Groups");
+                });
+
+            modelBuilder.Entity("SmartPlanner.API.Models.University", b =>
+                {
+                    b.Navigation("AcademicPrograms");
+
+                    b.Navigation("AcademicTerms");
+
+                    b.Navigation("Instructors");
                 });
 #pragma warning restore 612, 618
         }

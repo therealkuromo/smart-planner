@@ -25,24 +25,36 @@ public class PlanGeneratorService
             request.SelectedCourseIds.Count == 0)
             return (new(), "حداقل یک درس باید انتخاب شود.");
 
-        if (request.SelectedCourseIds.Distinct().Count() !=
+        if (request.AcademicTermId == Guid.Empty ||
+            request.AcademicProgramId == Guid.Empty)
+            return (new(), "نیمسال یا رشته تحصیلی مشخص نشده است.");
+
+        if (request.SelectedCourseIds.Any(x => x == Guid.Empty) ||
+            request.SelectedCourseIds.Distinct().Count() !=
             request.SelectedCourseIds.Count)
-            return (new(), "یک درس بیش از یک بار انتخاب شده است.");
+            return (new(), "فهرست دروس انتخابی نامعتبر یا دارای تکرار است.");
 
-        if (request.MinCredits > request.MaxCredits)
-            return (new(), "حداقل واحد نمی‌تواند بیشتر از حداکثر واحد باشد.");
+        if (request.PassedCourseIds == null ||
+            request.PassedCourseIds.Any(x => x == Guid.Empty) ||
+            request.PassedCourseIds.Distinct().Count() !=
+            request.PassedCourseIds.Count)
+            return (new(), "فهرست دروس پاس‌شده نامعتبر یا دارای تکرار است.");
 
-        if (request.MinCredits < 1 || request.MaxCredits > 30)
+        if (request.MinCredits < 1 ||
+            request.MaxCredits > 30 ||
+            request.MinCredits > request.MaxCredits)
             return (new(), "محدوده واحدهای انتخابی نامعتبر است.");
 
-        if (request.PreferredTimeSlots.Any(x =>
-            x.StartTime >= x.EndTime))
+        if (request.PreferredTimeSlots == null ||
+            request.PreferredTimeSlots.Any(x =>
+                x.StartTime >= x.EndTime))
             return (new(), "بازه زمانی ترجیحی نامعتبر است.");
 
-        if (request.PreferredGroups.Any(x =>
-            x.GroupId == Guid.Empty ||
-            x.Rating < 1 ||
-            x.Rating > 5))
+        if (request.PreferredGroups == null ||
+            request.PreferredGroups.Any(x =>
+                x.GroupId == Guid.Empty ||
+                x.Rating < 1 ||
+                x.Rating > 5))
             return (new(), "اولویت گروه‌های درسی نامعتبر است.");
 
         if (request.PreferredGroups
@@ -50,102 +62,197 @@ public class PlanGeneratorService
             .Any(x => x.Count() > 1))
             return (new(), "برای یک گروه بیش از یک اولویت ثبت شده است.");
 
-        if (request.PreferredDays.Any(x =>
-            !Enum.IsDefined(typeof(WeekDay), x)))
+        if (request.PreferredDays == null ||
+            request.PreferredDays.Any(x =>
+                !Enum.IsDefined(typeof(WeekDay), x)))
             return (new(), "روزهای انتخاب‌شده نامعتبر هستند.");
-
-        var activeTerm = await _db.AcademicTerms
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x =>
-                x.Status == AcademicTermStatus.Active);
-
-        if (activeTerm == null)
-            return (new(), "هیچ نیمسال فعالی تعریف نشده است.");
 
         var selectedIds = request.SelectedCourseIds.ToHashSet();
         var passedIds = request.PassedCourseIds.ToHashSet();
 
-        var courses = await _db.Courses
+        if (selectedIds.Overlaps(passedIds))
+            return (new(),
+                "یک درس نمی‌تواند هم‌زمان انتخاب‌شده و پاس‌شده باشد.");
+
+        var term = await _db.AcademicTerms
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.Id == request.AcademicTermId);
+
+        if (term == null)
+            return (new(), "نیمسال تحصیلی موردنظر وجود ندارد.");
+
+        var program = await _db.AcademicPrograms
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.Id == request.AcademicProgramId);
+
+        if (program == null || !program.IsActive)
+            return (new(), "رشته تحصیلی موردنظر وجود ندارد یا غیرفعال است.");
+
+        if (term.UniversityId == null ||
+            term.UniversityId != program.UniversityId)
+            return (new(),
+                "نیمسال و رشته انتخاب‌شده متعلق به یک دانشگاه نیستند.");
+
+        var courses = await _db.ProgramCourses
             .AsNoTracking()
             .Where(x =>
                 selectedIds.Contains(x.Id) &&
-                x.AcademicTermId == activeTerm.Id &&
-                x.IsActive)
+                x.AcademicProgramId == request.AcademicProgramId &&
+                x.IsActive &&
+                x.Offerings.Any(o =>
+                    o.AcademicTermId == request.AcademicTermId &&
+                    o.IsActive))
+            .Include(x => x.CatalogCourse)
             .ToListAsync();
 
         if (courses.Count != selectedIds.Count)
             return (new(),
-                "بعضی از درس‌های انتخاب‌شده وجود ندارند یا در نیمسال فعال ارائه نشده‌اند.");
+                "بعضی از دروس انتخاب‌شده وجود ندارند یا در این نیمسال ارائه نشده‌اند.");
 
         var courseDictionary = courses.ToDictionary(x => x.Id);
 
-        var relations = await _db.CourseRelations
+        if (passedIds.Count > 0)
+        {
+            var validPassedCount = await _db.ProgramCourses
+                .AsNoTracking()
+                .CountAsync(x =>
+                    passedIds.Contains(x.Id) &&
+                    x.AcademicProgramId == request.AcademicProgramId);
+
+            if (validPassedCount != passedIds.Count)
+                return (new(),
+                    "بعضی از دروس پاس‌شده متعلق به رشته انتخاب‌شده نیستند.");
+        }
+
+        var relations = await _db.ProgramCourseRelations
             .AsNoTracking()
             .Where(x =>
-                selectedIds.Contains(x.CourseId) ||
-                (x.Type == CourseRelationType.Corequisite &&
-                 selectedIds.Contains(x.RelatedCourseId)))
+                x.ProgramCourse.AcademicProgramId ==
+                    request.AcademicProgramId &&
+                x.RelatedProgramCourse.AcademicProgramId ==
+                    request.AcademicProgramId &&
+                (selectedIds.Contains(x.ProgramCourseId) ||
+                 selectedIds.Contains(x.RelatedProgramCourseId)))
             .ToListAsync();
 
         foreach (var relation in relations)
         {
             if (relation.Type == CourseRelationType.Prerequisite &&
-                selectedIds.Contains(relation.CourseId) &&
-                !passedIds.Contains(relation.RelatedCourseId))
+                selectedIds.Contains(relation.ProgramCourseId) &&
+                !passedIds.Contains(relation.RelatedProgramCourseId))
             {
+                var courseName =
+                    courseDictionary[relation.ProgramCourseId]
+                        .CatalogCourse.Title;
+
                 return (new(),
-                    $"پیش‌نیاز یکی از درس‌های انتخابی پاس نشده است. شناسه درس وابسته: {relation.CourseId}");
+                    $"پیش‌نیاز درس «{courseName}» پاس نشده است.");
             }
 
             if (relation.Type == CourseRelationType.Corequisite)
             {
-                var otherCourseId = selectedIds.Contains(relation.CourseId)
-                    ? relation.RelatedCourseId
-                    : relation.CourseId;
+                var firstSelected =
+                    selectedIds.Contains(relation.ProgramCourseId);
 
-                if (!passedIds.Contains(otherCourseId) &&
-                    !selectedIds.Contains(otherCourseId))
+                var secondSelected =
+                    selectedIds.Contains(relation.RelatedProgramCourseId);
+
+                if (firstSelected && secondSelected)
+                    continue;
+
+                if (firstSelected &&
+                    !passedIds.Contains(relation.RelatedProgramCourseId))
                 {
+                    var name =
+                        courseDictionary[relation.ProgramCourseId]
+                            .CatalogCourse.Title;
+
                     return (new(),
-                        $"هم‌نیاز یکی از درس‌ها باید قبلاً پاس شده یا در همین ترم انتخاب شود. شناسه درس وابسته: {relation.CourseId}");
+                        $"هم‌نیاز درس «{name}» باید قبلاً پاس شده یا در همین نیمسال انتخاب شود.");
+                }
+
+                if (secondSelected &&
+                    !passedIds.Contains(relation.ProgramCourseId))
+                {
+                    var name =
+                        courseDictionary[relation.RelatedProgramCourseId]
+                            .CatalogCourse.Title;
+
+                    return (new(),
+                        $"هم‌نیاز درس «{name}» باید قبلاً پاس شده یا در همین نیمسال انتخاب شود.");
                 }
             }
         }
 
         var groups = await _db.CourseGroups
             .AsNoTracking()
-            .Where(x => selectedIds.Contains(x.CourseId))
+            .Where(x =>
+                x.TermCourseOffering != null &&
+                selectedIds.Contains(
+                    x.TermCourseOffering.ProgramCourseId) &&
+                x.TermCourseOffering.AcademicTermId ==
+                    request.AcademicTermId &&
+                x.TermCourseOffering.IsActive &&
+                x.TermCourseOffering.ProgramCourse.AcademicProgramId ==
+                    request.AcademicProgramId &&
+                x.TermCourseOffering.ProgramCourse.IsActive)
+            .Include(x => x.TermCourseOffering)
+                .ThenInclude(x => x!.ProgramCourse)
+                    .ThenInclude(x => x.CatalogCourse)
             .Include(x => x.Meetings)
             .Include(x => x.Instructor)
             .ToListAsync();
 
+        groups = groups
+            .Where(group =>
+                group.Meetings.Any() &&
+                group.Meetings.All(meeting =>
+                    meeting.StartTime < meeting.EndTime) &&
+                !group.Meetings
+                    .GroupBy(meeting => meeting.DayOfWeek)
+                    .Any(day =>
+                    {
+                        var ordered = day
+                            .OrderBy(x => x.StartTime)
+                            .ToList();
+
+                        for (var i = 1; i < ordered.Count; i++)
+                        {
+                            if (ordered[i].StartTime <
+                                ordered[i - 1].EndTime)
+                                return true;
+                        }
+
+                        return false;
+                    }))
+            .ToList();
+
         var groupsByCourse = groups
-            .Where(x => x.Meetings.Any())
-            .GroupBy(x => x.CourseId)
+            .GroupBy(x => x.TermCourseOffering!.ProgramCourseId)
             .ToDictionary(x => x.Key, x => x.ToList());
 
         foreach (var course in courses)
         {
-            if (!groupsByCourse.ContainsKey(course.Id) ||
-                groupsByCourse[course.Id].Count == 0)
-            {
+            if (!groupsByCourse.TryGetValue(course.Id, out var courseGroups) ||
+                courseGroups.Count == 0)
                 return (new(),
-                    $"برای درس {course.Name} هیچ گروه دارای برنامه زمانی تعریف نشده است.");
-            }
+                    $"برای درس {course.CatalogCourse.Title} هیچ گروه دارای برنامه زمانی معتبر تعریف نشده است.");
         }
 
         var preferredGroupIds = request.PreferredGroups
             .Select(x => x.GroupId)
             .ToHashSet();
 
-        var existingGroupIds = groups.Select(x => x.Id).ToHashSet();
+        var existingGroupIds = groups
+            .Select(x => x.Id)
+            .ToHashSet();
 
         if (preferredGroupIds.Any(x =>
             !existingGroupIds.Contains(x)))
-        {
             return (new(),
-                "یکی از گروه‌های اولویت‌دار وجود ندارد یا متعلق به درس‌های انتخاب‌شده نیست.");
-        }
+                "یکی از گروه‌های اولویت‌دار وجود ندارد یا متعلق به دروس انتخاب‌شده نیست.");
 
         var preferences = request.PreferredGroups
             .ToDictionary(x => x.GroupId, x => x.Rating);
@@ -155,24 +262,19 @@ public class PlanGeneratorService
             .ThenByDescending(x => x.Credits)
             .ToList();
 
-        // ابتدا فقط گروه‌های انتخابی دانشجو بررسی می‌شوند.
         var plans = SearchPlans(
             orderedCourses,
             groupsByCourse,
-            courseDictionary,
             request,
             preferences,
             true
         );
 
-        // فقط اگر هیچ برنامه معتبری پیدا نشد،
-        // سایر گروه‌های ارائه‌شده نیز بررسی می‌شوند.
         if (plans.Count == 0 && preferredGroupIds.Count > 0)
         {
             plans = SearchPlans(
                 orderedCourses,
                 groupsByCourse,
-                courseDictionary,
                 request,
                 preferences,
                 false
@@ -189,18 +291,15 @@ public class PlanGeneratorService
             result[i].Rank = i + 1;
 
         if (result.Count == 0)
-        {
             return (new(),
                 "هیچ برنامه معتبری با شرایط انتخاب‌شده پیدا نشد. محدودیت واحدها، گروه‌ها و زمان کلاس‌ها را بررسی کنید.");
-        }
 
         return (result, null);
     }
 
     private List<GeneratedPlanResponse> SearchPlans(
-        List<Course> courses,
+        List<ProgramCourse> courses,
         Dictionary<Guid, List<CourseGroup>> groupsByCourse,
-        Dictionary<Guid, Course> courseDictionary,
         GeneratePlanRequest request,
         Dictionary<Guid, int> preferences,
         bool preferredOnly)
@@ -210,7 +309,7 @@ public class PlanGeneratorService
         var selectedGroups = new List<CourseGroup>();
 
         var selectedMeetings =
-            new List<(Course Course, CourseGroup Group, ClassMeeting Meeting)>();
+            new List<(ProgramCourse Course, CourseGroup Group, ClassMeeting Meeting)>();
 
         var nodes = 0;
 
@@ -227,21 +326,18 @@ public class PlanGeneratorService
                 if (totalCredits < request.MinCredits)
                     return;
 
-                var plan = BuildPlan(
+                results.Add(BuildPlan(
                     selectedGroups,
                     selectedMeetings,
-                    courseDictionary,
                     request,
                     preferences,
                     totalCredits
-                );
+                ));
 
-                results.Add(plan);
                 return;
             }
 
             var course = courses[index];
-
             var candidates = groupsByCourse[course.Id];
 
             if (preferredOnly)
@@ -250,14 +346,10 @@ public class PlanGeneratorService
                     .Where(x => preferences.ContainsKey(x.Id))
                     .ToList();
 
-                // اگر برای این درس گروهی انتخاب شده باشد،
-                // فقط همان گروه‌های انتخاب‌شده بررسی می‌شوند.
-                // در غیر این صورت تمام گروه‌های درس مجاز هستند.
                 if (preferredCandidates.Count > 0)
                     candidates = preferredCandidates;
             }
 
-            // گروه‌های با امتیاز بیشتر زودتر بررسی می‌شوند.
             candidates = candidates
                 .OrderByDescending(x =>
                     preferences.TryGetValue(x.Id, out var rating)
@@ -297,20 +389,14 @@ public class PlanGeneratorService
                     ));
                 }
 
-                Search(
-                    index + 1,
-                    totalCredits + course.Credits
-                );
+                Search(index + 1, totalCredits + course.Credits);
 
-                // فقط جلساتی که در همین مرحله اضافه شده‌اند حذف می‌شوند.
                 selectedMeetings.RemoveRange(
                     selectedMeetings.Count - addedMeetingCount,
                     addedMeetingCount
                 );
 
-                selectedGroups.RemoveAt(
-                    selectedGroups.Count - 1
-                );
+                selectedGroups.RemoveAt(selectedGroups.Count - 1);
             }
         }
 
@@ -324,15 +410,13 @@ public class PlanGeneratorService
 
     private GeneratedPlanResponse BuildPlan(
         List<CourseGroup> groups,
-        List<(Course Course, CourseGroup Group, ClassMeeting Meeting)> meetings,
-        Dictionary<Guid, Course> courseDictionary,
+        List<(ProgramCourse Course, CourseGroup Group, ClassMeeting Meeting)> meetings,
         GeneratePlanRequest request,
         Dictionary<Guid, int> preferences,
         int totalCredits)
     {
         double score = 0;
 
-        // امتیاز گروه‌های انتخابی دانشجو
         foreach (var group in groups)
         {
             if (preferences.TryGetValue(group.Id, out var rating))
@@ -341,7 +425,6 @@ public class PlanGeneratorService
 
         var preferredDays = request.PreferredDays.ToHashSet();
 
-        // امتیاز روزها و ساعت‌های ترجیحی
         foreach (var meeting in meetings)
         {
             if (preferredDays.Contains(meeting.Meeting.DayOfWeek))
@@ -350,12 +433,9 @@ public class PlanGeneratorService
             if (request.PreferredTimeSlots.Any(slot =>
                 meeting.Meeting.StartTime >= slot.StartTime &&
                 meeting.Meeting.EndTime <= slot.EndTime))
-            {
                 score += 10;
-            }
         }
 
-        // کاهش تعداد روزهای حضور در دانشگاه
         var distinctDays = meetings
             .Select(x => x.Meeting.DayOfWeek)
             .Distinct()
@@ -363,7 +443,6 @@ public class PlanGeneratorService
 
         score -= distinctDays * 5;
 
-        // کاهش فاصله‌های خالی بین کلاس‌ها
         foreach (var day in meetings.GroupBy(x =>
             x.Meeting.DayOfWeek))
         {
@@ -384,20 +463,18 @@ public class PlanGeneratorService
         return new GeneratedPlanResponse
         {
             TotalCredits = totalCredits,
-
             Score = Math.Round(score, 2),
 
             Courses = groups.Select(group =>
             {
-                var course = courseDictionary[group.CourseId];
+                var course = group.TermCourseOffering!.ProgramCourse;
 
                 return new GeneratedCourseResponse
                 {
-                    CourseId = course.Id,
-                    Code = course.Code,
-                    Name = course.Name,
+                    ProgramCourseId = course.Id,
+                    Code = course.LocalCode,
+                    Name = course.CatalogCourse.Title,
                     Credits = course.Credits,
-
                     GroupId = group.Id,
                     GroupNumber = group.GroupNumber,
 
@@ -412,7 +489,7 @@ public class PlanGeneratorService
                 {
                     MeetingId = x.Meeting.Id,
                     GroupId = x.Group.Id,
-                    CourseName = x.Course.Name,
+                    CourseName = x.Course.CatalogCourse.Title,
                     DayOfWeek = x.Meeting.DayOfWeek,
                     StartTime = x.Meeting.StartTime,
                     EndTime = x.Meeting.EndTime

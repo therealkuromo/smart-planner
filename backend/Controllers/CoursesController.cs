@@ -74,13 +74,7 @@ public class CoursesController : ControllerBase
             });
         }
 
-        if (term.Status == AcademicTermStatus.Archived)
-        {
-            return BadRequest(new
-            {
-                Message = "امکان ثبت درس در نیمسال بایگانی‌شده وجود ندارد."
-            });
-        }
+        
 
         var code = request.Code.Trim();
         var name = request.Name.Trim();

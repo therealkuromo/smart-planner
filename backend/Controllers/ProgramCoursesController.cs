@@ -1,3 +1,4 @@
+
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartPlanner.API.Data;
@@ -17,6 +18,7 @@ public class ProgramCoursesController : ControllerBase
         _db = db;
     }
 
+    // GET: api/program-courses
     [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] Guid? academicProgramId,
@@ -31,7 +33,8 @@ public class ProgramCoursesController : ControllerBase
             .AsQueryable();
 
         if (academicProgramId.HasValue)
-            query = query.Where(x => x.AcademicProgramId == academicProgramId.Value);
+            query = query.Where(x =>
+                x.AcademicProgramId == academicProgramId.Value);
 
         if (isActive.HasValue)
             query = query.Where(x => x.IsActive == isActive.Value);
@@ -39,6 +42,7 @@ public class ProgramCoursesController : ControllerBase
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
+
             query = query.Where(x =>
                 x.LocalCode.Contains(term) ||
                 x.CatalogCourse.Title.Contains(term) ||
@@ -71,48 +75,104 @@ public class ProgramCoursesController : ControllerBase
         return Ok(result);
     }
 
+    // GET: api/program-courses/{id}
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)
     {
         var course = await _db.ProgramCourses
             .AsNoTracking()
-            .Include(x => x.AcademicProgram)
-                .ThenInclude(x => x.University)
-            .Include(x => x.CatalogCourse)
-                .ThenInclude(x => x.Codes)
-            .Include(x => x.Relations)
-                .ThenInclude(x => x.RelatedProgramCourse)
-                    .ThenInclude(x => x.CatalogCourse)
-            .FirstOrDefaultAsync(x => x.Id == id);
+            .Where(x => x.Id == id)
+            .Select(x => new
+            {
+                x.Id,
+                x.AcademicProgramId,
+                ProgramName = x.AcademicProgram.Name,
+                UniversityId = x.AcademicProgram.UniversityId,
+                UniversityName = x.AcademicProgram.University.Name,
+
+                x.CatalogCourseId,
+                CatalogTitle = x.CatalogCourse.Title,
+                EnglishTitle = x.CatalogCourse.EnglishTitle,
+
+                Codes = x.CatalogCourse.Codes.Select(c => new
+                {
+                    c.Code,
+                    c.Source
+                }).ToList(),
+
+                x.LocalCode,
+                x.Credits,
+                x.Type,
+                x.IsMandatory,
+                x.RecommendedSemester,
+                x.IsActive,
+
+                Relations = x.Relations.Select(r => new
+                {
+                    r.Id,
+                    r.ProgramCourseId,
+                    r.RelatedProgramCourseId,
+                    r.Type,
+
+                    RelatedCourse = new
+                    {
+                        r.RelatedProgramCourse.LocalCode,
+                        Title = r.RelatedProgramCourse.CatalogCourse.Title,
+                        r.RelatedProgramCourse.Credits
+                    },
+
+                    r.CreatedAt
+                }).ToList()
+            })
+            .FirstOrDefaultAsync();
 
         if (course is null)
-            return NotFound(new { Message = "درس در برنامه آموزشی پیدا نشد." });
+        {
+            return NotFound(new
+            {
+                Message = "درس در برنامه آموزشی پیدا نشد."
+            });
+        }
 
         return Ok(course);
     }
 
+    // POST: api/program-courses
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] CreateProgramCourseRequest request)
+    public async Task<IActionResult> Create(
+        [FromBody] CreateProgramCourseRequest request)
     {
         var programExists = await _db.AcademicPrograms
-            .AnyAsync(x => x.Id == request.AcademicProgramId && x.IsActive);
+            .AnyAsync(x =>
+                x.Id == request.AcademicProgramId &&
+                x.IsActive);
 
         if (!programExists)
-            return BadRequest(new { Message = "برنامه آموزشی وجود ندارد یا غیرفعال است." });
+            return BadRequest(new
+            {
+                Message = "برنامه آموزشی وجود ندارد یا غیرفعال است."
+            });
 
         var catalogExists = await _db.CatalogCourses
             .AnyAsync(x => x.Id == request.CatalogCourseId);
 
         if (!catalogExists)
-            return BadRequest(new { Message = "درس انتخاب‌شده در بانک مرکزی وجود ندارد." });
+            return BadRequest(new
+            {
+                Message = "درس انتخاب‌شده در بانک مرکزی وجود ندارد."
+            });
 
         var localCode = request.LocalCode.Trim();
 
         if (await _db.ProgramCourses.AnyAsync(x =>
             x.AcademicProgramId == request.AcademicProgramId &&
-            (x.LocalCode == localCode || x.CatalogCourseId == request.CatalogCourseId)))
+            (x.LocalCode == localCode ||
+             x.CatalogCourseId == request.CatalogCourseId)))
         {
-            return Conflict(new { Message = "این درس یا کد محلی قبلاً به برنامه آموزشی اضافه شده است." });
+            return Conflict(new
+            {
+                Message = "این درس یا کد محلی قبلاً به برنامه آموزشی اضافه شده است."
+            });
         }
 
         var course = new ProgramCourse
@@ -129,16 +189,25 @@ public class ProgramCoursesController : ControllerBase
         _db.ProgramCourses.Add(course);
         await _db.SaveChangesAsync();
 
-        return CreatedAtAction(nameof(GetById), new { id = course.Id }, course);
+        return CreatedAtAction(
+            nameof(GetById),
+            new { id = course.Id },
+            course);
     }
 
+    // PUT: api/program-courses/{id}
     [HttpPut("{id:guid}")]
-    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateProgramCourseRequest request)
+    public async Task<IActionResult> Update(
+        Guid id,
+        [FromBody] UpdateProgramCourseRequest request)
     {
         var course = await _db.ProgramCourses.FindAsync(id);
 
         if (course is null)
-            return NotFound(new { Message = "درس برنامه آموزشی پیدا نشد." });
+            return NotFound(new
+            {
+                Message = "درس برنامه آموزشی پیدا نشد."
+            });
 
         var localCode = request.LocalCode.Trim();
 
@@ -147,7 +216,10 @@ public class ProgramCoursesController : ControllerBase
             x.AcademicProgramId == course.AcademicProgramId &&
             x.LocalCode == localCode))
         {
-            return Conflict(new { Message = "این کد محلی برای درس دیگری در همین برنامه استفاده شده است." });
+            return Conflict(new
+            {
+                Message = "این کد محلی برای درس دیگری در همین برنامه استفاده شده است."
+            });
         }
 
         course.LocalCode = localCode;
@@ -158,55 +230,88 @@ public class ProgramCoursesController : ControllerBase
         course.IsActive = request.IsActive;
 
         await _db.SaveChangesAsync();
+
         return Ok(course);
     }
 
+    // DELETE: api/program-courses/{id}
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
         var course = await _db.ProgramCourses.FindAsync(id);
 
         if (course is null)
-            return NotFound(new { Message = "درس برنامه آموزشی پیدا نشد." });
+            return NotFound(new
+            {
+                Message = "درس برنامه آموزشی پیدا نشد."
+            });
 
         var hasOfferings = await _db.TermCourseOfferings
             .AnyAsync(x => x.ProgramCourseId == id);
 
         var hasRelations = await _db.ProgramCourseRelations
-            .AnyAsync(x => x.ProgramCourseId == id || x.RelatedProgramCourseId == id);
+            .AnyAsync(x =>
+                x.ProgramCourseId == id ||
+                x.RelatedProgramCourseId == id);
 
         if (hasOfferings || hasRelations)
-            return Conflict(new { Message = "این درس در نیمسال یا رابطه پیش‌نیاز/هم‌نیاز استفاده شده است." });
+            return Conflict(new
+            {
+                Message = "این درس در نیمسال یا رابطه پیش‌نیاز/هم‌نیاز استفاده شده است."
+            });
 
         _db.ProgramCourses.Remove(course);
         await _db.SaveChangesAsync();
+
         return NoContent();
     }
 
+    // POST: api/program-courses/{id}/relations
     [HttpPost("{id:guid}/relations")]
     public async Task<IActionResult> AddRelation(
         Guid id,
         [FromBody] CreateProgramCourseRelationRequest request)
     {
         if (id == request.RelatedProgramCourseId)
-            return BadRequest(new { Message = "یک درس نمی‌تواند پیش‌نیاز یا هم‌نیاز خودش باشد." });
+            return BadRequest(new
+            {
+                Message = "یک درس نمی‌تواند پیش‌نیاز یا هم‌نیاز خودش باشد."
+            });
 
         var courses = await _db.ProgramCourses
-            .Where(x => x.Id == id || x.Id == request.RelatedProgramCourseId)
-            .Select(x => new { x.Id, x.AcademicProgramId })
+            .Where(x =>
+                x.Id == id ||
+                x.Id == request.RelatedProgramCourseId)
+            .Select(x => new
+            {
+                x.Id,
+                x.AcademicProgramId
+            })
             .ToListAsync();
 
         if (courses.Count != 2)
-            return BadRequest(new { Message = "یکی از درس‌های انتخاب‌شده وجود ندارد." });
+            return BadRequest(new
+            {
+                Message = "یکی از درس‌های انتخاب‌شده وجود ندارد."
+            });
 
-        if (courses[0].AcademicProgramId != courses[1].AcademicProgramId)
-            return BadRequest(new { Message = "رابطه فقط بین درس‌های یک برنامه آموزشی مجاز است." });
+        if (courses[0].AcademicProgramId !=
+            courses[1].AcademicProgramId)
+        {
+            return BadRequest(new
+            {
+                Message = "رابطه فقط بین درس‌های یک برنامه آموزشی مجاز است."
+            });
+        }
 
         if (await _db.ProgramCourseRelations.AnyAsync(x =>
             x.ProgramCourseId == id &&
             x.RelatedProgramCourseId == request.RelatedProgramCourseId))
         {
-            return Conflict(new { Message = "این رابطه قبلاً ثبت شده است." });
+            return Conflict(new
+            {
+                Message = "این رابطه قبلاً ثبت شده است."
+            });
         }
 
         var relation = new ProgramCourseRelation
@@ -222,17 +327,26 @@ public class ProgramCoursesController : ControllerBase
         return Ok(relation);
     }
 
+    // DELETE: api/program-courses/{id}/relations/{relationId}
     [HttpDelete("{id:guid}/relations/{relationId:guid}")]
-    public async Task<IActionResult> DeleteRelation(Guid id, Guid relationId)
+    public async Task<IActionResult> DeleteRelation(
+        Guid id,
+        Guid relationId)
     {
         var relation = await _db.ProgramCourseRelations
-            .FirstOrDefaultAsync(x => x.Id == relationId && x.ProgramCourseId == id);
+            .FirstOrDefaultAsync(x =>
+                x.Id == relationId &&
+                x.ProgramCourseId == id);
 
         if (relation is null)
-            return NotFound(new { Message = "رابطه موردنظر پیدا نشد." });
+            return NotFound(new
+            {
+                Message = "رابطه موردنظر پیدا نشد."
+            });
 
         _db.ProgramCourseRelations.Remove(relation);
         await _db.SaveChangesAsync();
+
         return NoContent();
     }
 }

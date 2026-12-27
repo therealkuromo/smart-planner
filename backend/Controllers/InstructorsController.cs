@@ -18,14 +18,52 @@ public class InstructorsController : ControllerBase
         _db = db;
     }
 
-    // GET: api/instructors
+    // GET: api/instructors?universityId={id}&search={text}
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll(
+        [FromQuery] Guid? universityId,
+        [FromQuery] string? search)
     {
-        var instructors = await _db.Instructors
+        var query = _db.Instructors
             .AsNoTracking()
+            .AsQueryable();
+
+        if (universityId.HasValue)
+        {
+            query = query.Where(x =>
+                x.UniversityId == universityId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            search = search.Trim();
+
+            query = query.Where(x =>
+                x.FirstName.Contains(search) ||
+                x.LastName.Contains(search) ||
+                (x.FirstName + " " + x.LastName).Contains(search) ||
+                (x.PersonnelCode != null &&
+                 x.PersonnelCode.Contains(search)));
+        }
+
+        var instructors = await query
             .OrderBy(x => x.LastName)
             .ThenBy(x => x.FirstName)
+            .Select(x => new
+            {
+                x.Id,
+                x.UniversityId,
+                UniversityName = x.University != null
+                    ? x.University.Name
+                    : null,
+                x.FirstName,
+                x.LastName,
+                FullName = x.FirstName + " " + x.LastName,
+                x.PersonnelCode,
+                x.PhoneNumber,
+                x.CreatedAt,
+                x.UpdatedAt
+            })
             .ToListAsync();
 
         return Ok(instructors);
@@ -37,12 +75,26 @@ public class InstructorsController : ControllerBase
     {
         var instructor = await _db.Instructors
             .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == id);
+            .Where(x => x.Id == id)
+            .Select(x => new
+            {
+                x.Id,
+                x.UniversityId,
+                UniversityName = x.University != null
+                    ? x.University.Name
+                    : null,
+                x.FirstName,
+                x.LastName,
+                FullName = x.FirstName + " " + x.LastName,
+                x.PersonnelCode,
+                x.PhoneNumber,
+                x.CreatedAt,
+                x.UpdatedAt
+            })
+            .FirstOrDefaultAsync();
 
-        if (instructor == null)
-        {
+        if (instructor is null)
             return NotFound(new { Message = "استاد موردنظر پیدا نشد." });
-        }
 
         return Ok(instructor);
     }
@@ -52,24 +104,45 @@ public class InstructorsController : ControllerBase
     public async Task<IActionResult> Create(
         [FromBody] CreateInstructorRequest request)
     {
+        if (request.UniversityId == Guid.Empty)
+        {
+            return BadRequest(new
+            {
+                Message = "انتخاب دانشگاه الزامی است."
+            });
+        }
+
+        var universityExists = await _db.Universities
+            .AnyAsync(x => x.Id == request.UniversityId);
+
+        if (!universityExists)
+        {
+            return BadRequest(new
+            {
+                Message = "دانشگاه انتخاب‌شده پیدا نشد."
+            });
+        }
+
         var personnelCode = Normalize(request.PersonnelCode);
 
         if (personnelCode != null)
         {
-            var duplicate = await _db.Instructors
-                .AnyAsync(x => x.PersonnelCode == personnelCode);
+            var duplicate = await _db.Instructors.AnyAsync(x =>
+                x.UniversityId == request.UniversityId &&
+                x.PersonnelCode == personnelCode);
 
             if (duplicate)
             {
                 return Conflict(new
                 {
-                    Message = "این کد پرسنلی قبلاً ثبت شده است."
+                    Message = "این کد پرسنلی قبلاً در همین دانشگاه ثبت شده است."
                 });
             }
         }
 
         var instructor = new Instructor
         {
+            UniversityId = request.UniversityId,
             FirstName = request.FirstName.Trim(),
             LastName = request.LastName.Trim(),
             PersonnelCode = personnelCode,
@@ -93,8 +166,16 @@ public class InstructorsController : ControllerBase
         return CreatedAtAction(
             nameof(GetById),
             new { id = instructor.Id },
-            instructor
-        );
+            new
+            {
+                instructor.Id,
+                instructor.UniversityId,
+                instructor.FirstName,
+                instructor.LastName,
+                instructor.PersonnelCode,
+                instructor.PhoneNumber,
+                instructor.CreatedAt
+            });
     }
 
     // PUT: api/instructors/{id}
@@ -106,24 +187,23 @@ public class InstructorsController : ControllerBase
         var instructor = await _db.Instructors
             .FirstOrDefaultAsync(x => x.Id == id);
 
-        if (instructor == null)
-        {
+        if (instructor is null)
             return NotFound(new { Message = "استاد موردنظر پیدا نشد." });
-        }
 
         var personnelCode = Normalize(request.PersonnelCode);
 
         if (personnelCode != null)
         {
-            var duplicate = await _db.Instructors.AnyAsync(
-                x => x.PersonnelCode == personnelCode && x.Id != id
-            );
+            var duplicate = await _db.Instructors.AnyAsync(x =>
+                x.UniversityId == instructor.UniversityId &&
+                x.PersonnelCode == personnelCode &&
+                x.Id != id);
 
             if (duplicate)
             {
                 return Conflict(new
                 {
-                    Message = "این کد پرسنلی متعلق به استاد دیگری است."
+                    Message = "این کد پرسنلی متعلق به استاد دیگری در همین دانشگاه است."
                 });
             }
         }
@@ -146,7 +226,16 @@ public class InstructorsController : ControllerBase
             });
         }
 
-        return Ok(instructor);
+        return Ok(new
+        {
+            instructor.Id,
+            instructor.UniversityId,
+            instructor.FirstName,
+            instructor.LastName,
+            instructor.PersonnelCode,
+            instructor.PhoneNumber,
+            instructor.UpdatedAt
+        });
     }
 
     // DELETE: api/instructors/{id}
@@ -156,10 +245,8 @@ public class InstructorsController : ControllerBase
         var instructor = await _db.Instructors
             .FirstOrDefaultAsync(x => x.Id == id);
 
-        if (instructor == null)
-        {
+        if (instructor is null)
             return NotFound(new { Message = "استاد موردنظر پیدا نشد." });
-        }
 
         _db.Instructors.Remove(instructor);
 
@@ -175,7 +262,7 @@ public class InstructorsController : ControllerBase
             });
         }
 
-        return Ok(new { Message = "استاد با موفقیت حذف شد." });
+        return NoContent();
     }
 
     private static string? Normalize(string? value)

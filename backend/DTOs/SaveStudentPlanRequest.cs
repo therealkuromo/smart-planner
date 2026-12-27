@@ -1,4 +1,3 @@
-
 using System.ComponentModel.DataAnnotations;
 
 namespace SmartPlanner.API.DTOs;
@@ -7,6 +6,12 @@ public class SaveStudentPlanRequest
 {
     [Required]
     public Guid StudentId { get; set; }
+
+    [Required]
+    public Guid AcademicTermId { get; set; }
+
+    [Required]
+    public Guid AcademicProgramId { get; set; }
 
     [Required]
     public List<Guid> SelectedCourseIds { get; set; } = new();

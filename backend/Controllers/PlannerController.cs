@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using SmartPlanner.API.Data;
 using SmartPlanner.API.DTOs;
 using SmartPlanner.API.Models;
-using SmartPlanner.API.Models.Enums;
 using SmartPlanner.API.Services;
 
 namespace SmartPlanner.API.Controllers;
@@ -95,12 +94,33 @@ public class PlannerController : ControllerBase
             });
         }
 
-        if (request.SelectedCourseIds.Count == 0)
+        if (request.AcademicTermId == Guid.Empty ||
+            request.AcademicProgramId == Guid.Empty)
+        {
+            return BadRequest(new
+            {
+                Success = false,
+                Message = "نیمسال و رشته تحصیلی باید مشخص شوند."
+            });
+        }
+
+        if (request.SelectedCourseIds == null ||
+            request.SelectedCourseIds.Count == 0)
         {
             return BadRequest(new
             {
                 Success = false,
                 Message = "حداقل یک درس باید انتخاب شود."
+            });
+        }
+
+        if (request.SelectedGroups == null ||
+            request.SelectedGroups.Count != request.SelectedCourseIds.Count)
+        {
+            return BadRequest(new
+            {
+                Success = false,
+                Message = "برای تمام دروس انتخاب‌شده باید گروه مشخص شود."
             });
         }
 
@@ -113,24 +133,51 @@ public class PlannerController : ControllerBase
             });
         }
 
-        var activeTerm = await _db.AcademicTerms
+        var term = await _db.AcademicTerms
+            .AsNoTracking()
             .FirstOrDefaultAsync(x =>
-                x.Status == AcademicTermStatus.Active);
+                x.Id == request.AcademicTermId);
 
-        if (activeTerm == null)
+        if (term == null)
         {
             return BadRequest(new
             {
                 Success = false,
-                Message = "نیمسال فعالی وجود ندارد."
+                Message = "نیمسال تحصیلی موردنظر پیدا نشد."
+            });
+        }
+
+        var program = await _db.AcademicPrograms
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.Id == request.AcademicProgramId);
+
+        if (program == null)
+        {
+            return BadRequest(new
+            {
+                Success = false,
+                Message = "رشته تحصیلی موردنظر پیدا نشد."
+            });
+        }
+
+        if (term.UniversityId == null ||
+            term.UniversityId != program.UniversityId)
+        {
+            return BadRequest(new
+            {
+                Success = false,
+                Message = "رشته و نیمسال انتخاب‌شده متعلق به یک دانشگاه نیستند."
             });
         }
 
         var validationRequest = new ValidatePlanRequest
         {
+            AcademicTermId = request.AcademicTermId,
+            AcademicProgramId = request.AcademicProgramId,
             SelectedCourseIds = request.SelectedCourseIds,
             SelectedGroups = request.SelectedGroups,
-            PassedCourseIds = request.PassedCourseIds,
+            PassedCourseIds = request.PassedCourseIds ?? new List<Guid>(),
             MinCredits = request.MinCredits,
             MaxCredits = request.MaxCredits
         };
@@ -156,7 +203,7 @@ public class PlannerController : ControllerBase
             var plan = await _db.StudentPlans
                 .FirstOrDefaultAsync(x =>
                     x.StudentId == request.StudentId &&
-                    x.AcademicTermId == activeTerm.Id);
+                    x.AcademicTermId == request.AcademicTermId);
 
             if (plan?.Status == "Selected")
             {
@@ -172,13 +219,16 @@ public class PlannerController : ControllerBase
                 plan = new StudentPlan
                 {
                     StudentId = request.StudentId,
-                    AcademicTermId = activeTerm.Id,
+                    AcademicTermId = request.AcademicTermId,
+                    AcademicProgramId = request.AcademicProgramId,
                     Status = "Draft"
                 };
 
                 _db.StudentPlans.Add(plan);
-
-                await _db.SaveChangesAsync();
+            }
+            else
+            {
+                plan.AcademicProgramId = request.AcademicProgramId;
             }
 
             plan.Status = "Draft";
@@ -204,18 +254,21 @@ public class PlannerController : ControllerBase
                 _db.StudentPlanCourses.Add(new StudentPlanCourse
                 {
                     StudentPlanId = plan.Id,
-                    CourseId = selection.CourseId,
+                    ProgramCourseId = selection.CourseId,
+                    CourseId = null,
                     GroupId = selection.GroupId
                 });
             }
 
-            foreach (var courseId in request.PassedCourseIds.Distinct())
+            foreach (var courseId in
+                (request.PassedCourseIds ?? new List<Guid>()).Distinct())
             {
                 _db.StudentPlanPassedCourses.Add(
                     new StudentPlanPassedCourse
                     {
                         StudentPlanId = plan.Id,
-                        CourseId = courseId
+                        ProgramCourseId = courseId,
+                        CourseId = null
                     });
             }
 
@@ -260,30 +313,22 @@ public class PlannerController : ControllerBase
             });
         }
 
-        var activeTerm = await _db.AcademicTerms
-            .FirstOrDefaultAsync(x =>
-                x.Status == AcademicTermStatus.Active);
-
-        if (activeTerm == null)
-        {
-            return NotFound(new
-            {
-                Message = "نیمسال فعالی وجود ندارد."
-            });
-        }
-
         var plan = await _db.StudentPlans
             .AsNoTracking()
+            .Include(x => x.Courses)
+                .ThenInclude(x => x.ProgramCourse)
+                    .ThenInclude(x => x!.CatalogCourse)
             .Include(x => x.Courses)
                 .ThenInclude(x => x.Course)
             .Include(x => x.Courses)
                 .ThenInclude(x => x.Group)
-                    .ThenInclude(x => x.Instructor)
+                    .ThenInclude(x => x!.Instructor)
+            .Include(x => x.PassedCourses)
+                .ThenInclude(x => x.ProgramCourse)
             .Include(x => x.PassedCourses)
                 .ThenInclude(x => x.Course)
-            .FirstOrDefaultAsync(x =>
-                x.StudentId == studentId &&
-                x.AcademicTermId == activeTerm.Id);
+            .Where(x => x.StudentId == studentId)
+.OrderByDescending(x => x.UpdatedAt)            .FirstOrDefaultAsync();
 
         if (plan == null)
         {
@@ -299,6 +344,7 @@ public class PlannerController : ControllerBase
             PlanId = plan.Id,
             StudentId = plan.StudentId,
             AcademicTermId = plan.AcademicTermId,
+            AcademicProgramId = plan.AcademicProgramId,
             Status = plan.Status,
             MinCredits = plan.MinCredits,
             MaxCredits = plan.MaxCredits,
@@ -308,19 +354,21 @@ public class PlannerController : ControllerBase
 
             Courses = plan.Courses.Select(x => new
             {
-                CourseId = x.CourseId,
-                CourseCode = x.Course.Code,
-                CourseName = x.Course.Name,
-                Credits = x.Course.Credits,
+                CourseId = x.ProgramCourseId ?? x.CourseId,
+                ProgramCourseId = x.ProgramCourseId,
+                CourseCode = x.ProgramCourse?.LocalCode ?? x.Course?.Code,
+                CourseName = x.ProgramCourse?.CatalogCourse?.Title ?? x.Course?.Name,
+                Credits = x.ProgramCourse?.Credits ?? x.Course?.Credits ?? 0,
                 GroupId = x.GroupId,
-                GroupNumber = x.Group.GroupNumber,
-                InstructorName = x.Group.Instructor == null
+                GroupNumber = x.Group?.GroupNumber,
+                InstructorName = x.Group?.Instructor == null
                     ? null
                     : $"{x.Group.Instructor.FirstName} {x.Group.Instructor.LastName}"
-            }),
+            }).ToList(),
 
             PassedCourseIds = plan.PassedCourses
-                .Select(x => x.CourseId)
+                .Select(x => x.ProgramCourseId ?? x.CourseId)
+                .ToList()
         });
     }
 
@@ -336,24 +384,13 @@ public class PlannerController : ControllerBase
             });
         }
 
-        var activeTerm = await _db.AcademicTerms
-            .FirstOrDefaultAsync(x =>
-                x.Status == AcademicTermStatus.Active);
-
-        if (activeTerm == null)
-        {
-            return BadRequest(new
-            {
-                Message = "نیمسال فعالی وجود ندارد."
-            });
-        }
-
         var plan = await _db.StudentPlans
             .Include(x => x.Courses)
             .Include(x => x.PassedCourses)
-            .FirstOrDefaultAsync(x =>
+            .Where(x =>
                 x.StudentId == studentId &&
-                x.AcademicTermId == activeTerm.Id);
+                x.Status == "Draft")
+.OrderByDescending(x => x.UpdatedAt)            .FirstOrDefaultAsync();
 
         if (plan == null)
         {
@@ -363,35 +400,50 @@ public class PlannerController : ControllerBase
             });
         }
 
-        if (plan.Status == "Selected")
+        if (!plan.AcademicProgramId.HasValue)
         {
-            return Conflict(new
+            return BadRequest(new
             {
-                Message = "این برنامه قبلاً تأیید نهایی شده است."
+                Message = "رشته تحصیلی این برنامه مشخص نشده است."
             });
         }
 
         var validationRequest = new ValidatePlanRequest
         {
+            AcademicTermId = plan.AcademicTermId,
+            AcademicProgramId = plan.AcademicProgramId.Value,
+
             SelectedCourseIds = plan.Courses
-                .Select(x => x.CourseId)
+                .Where(x => x.ProgramCourseId.HasValue)
+                .Select(x => x.ProgramCourseId!.Value)
                 .ToList(),
 
             SelectedGroups = plan.Courses
+                .Where(x => x.ProgramCourseId.HasValue)
                 .Select(x => new CourseGroupSelectionRequest
                 {
-                    CourseId = x.CourseId,
+                    CourseId = x.ProgramCourseId!.Value,
                     GroupId = x.GroupId
                 })
                 .ToList(),
 
             PassedCourseIds = plan.PassedCourses
-                .Select(x => x.CourseId)
+                .Where(x => x.ProgramCourseId.HasValue)
+                .Select(x => x.ProgramCourseId!.Value)
                 .ToList(),
 
             MinCredits = plan.MinCredits,
             MaxCredits = plan.MaxCredits
         };
+
+        if (validationRequest.SelectedCourseIds.Count != plan.Courses.Count)
+        {
+            return BadRequest(new
+            {
+                Success = false,
+                Message = "این برنامه شامل دروس قدیمی است و باید دوباره ذخیره شود."
+            });
+        }
 
         var (isValid, error, totalCredits) =
             await _validator.ValidateAsync(validationRequest);

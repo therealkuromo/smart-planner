@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from "react";
 import "./AdminPanel.css";
 
@@ -84,6 +85,7 @@ async function api(path, options = {}) {
       typeof data === "string"
         ? data
         : data?.message ||
+          data?.Message ||
           data?.title ||
           data?.detail ||
           `خطای سرور (${response.status})`;
@@ -151,6 +153,7 @@ function AdminPanel() {
   const [activeTermId, setActiveTermId] = useState("");
 
   const [courses, setCourses] = useState([]);
+  const [allCourses, setAllCourses] = useState([]);
   const [instructors, setInstructors] = useState([]);
   const [groups, setGroups] = useState([]);
   const [meetings, setMeetings] = useState([]);
@@ -193,7 +196,10 @@ function AdminPanel() {
 
     try {
       await callback();
-      if (successMessage) showSuccess(successMessage);
+
+      if (successMessage) {
+        showSuccess(successMessage);
+      }
     } catch (err) {
       showError(err.message);
     } finally {
@@ -204,6 +210,7 @@ function AdminPanel() {
   const loadTerms = useCallback(async () => {
     const result = await api("/api/academic-terms");
     const list = Array.isArray(result) ? result : [];
+
     setTerms(list);
 
     const active = list.find(
@@ -214,6 +221,7 @@ function AdminPanel() {
       if (current && list.some((term) => term.id === current)) {
         return current;
       }
+
       return active?.id || list[0]?.id || "";
     });
   }, []);
@@ -230,6 +238,26 @@ function AdminPanel() {
 
     setCourses(Array.isArray(result) ? result : []);
   }, [activeTermId]);
+
+  // دریافت دروس تمام ترم‌ها برای استفاده در روابط آموزشی
+  const loadAllCourses = useCallback(async () => {
+    if (!terms.length) {
+      setAllCourses([]);
+      return;
+    }
+
+    const results = await Promise.all(
+      terms.map((term) =>
+        api(`/api/courses?academicTermId=${term.id}`)
+      )
+    );
+
+    setAllCourses(
+      results.flatMap((result) =>
+        Array.isArray(result) ? result : []
+      )
+    );
+  }, [terms]);
 
   const loadInstructors = useCallback(async () => {
     const result = await api("/api/instructors");
@@ -280,7 +308,10 @@ function AdminPanel() {
       setLoading(true);
 
       try {
-        await Promise.all([loadTerms(), loadInstructors()]);
+        await Promise.all([
+          loadTerms(),
+          loadInstructors(),
+        ]);
       } catch (err) {
         showError(err.message);
       } finally {
@@ -291,93 +322,98 @@ function AdminPanel() {
     initialize();
   }, [loadTerms, loadInstructors]);
 
- useEffect(() => {
-  let cancelled = false;
+  useEffect(() => {
+    let cancelled = false;
 
-  const load = async () => {
-    await Promise.resolve();
+    const load = async () => {
+      try {
+        await loadCourses();
+      } catch (err) {
+        if (!cancelled) showError(err.message);
+      }
+    };
 
-    if (cancelled) return;
+    load();
 
-    try {
-      await loadCourses();
-    } catch (err) {
-      if (!cancelled) showError(err.message);
-    }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, [loadCourses]);
 
-  load();
+  useEffect(() => {
+    let cancelled = false;
 
-  return () => {
-    cancelled = true;
-  };
-}, [loadCourses]);
+    const load = async () => {
+      try {
+        await loadGroups();
+      } catch (err) {
+        if (!cancelled) showError(err.message);
+      }
+    };
 
-useEffect(() => {
-  let cancelled = false;
+    load();
 
-  const load = async () => {
-    await Promise.resolve();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadGroups]);
 
-    if (cancelled) return;
+  useEffect(() => {
+    let cancelled = false;
 
-    try {
-      await loadGroups();
-    } catch (err) {
-      if (!cancelled) showError(err.message);
-    }
-  };
+    const load = async () => {
+      try {
+        await loadMeetings();
+      } catch (err) {
+        if (!cancelled) showError(err.message);
+      }
+    };
 
-  load();
+    load();
 
-  return () => {
-    cancelled = true;
-  };
-}, [loadGroups]);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadMeetings]);
 
-useEffect(() => {
-  let cancelled = false;
+  useEffect(() => {
+    let cancelled = false;
 
-  const load = async () => {
-    await Promise.resolve();
+    const load = async () => {
+      try {
+        await loadRelations();
+      } catch (err) {
+        if (!cancelled) showError(err.message);
+      }
+    };
 
-    if (cancelled) return;
+    load();
 
-    try {
-      await loadMeetings();
-    } catch (err) {
-      if (!cancelled) showError(err.message);
-    }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, [loadRelations]);
 
-  load();
+  // فقط هنگام ورود به بخش روابط، فهرست کامل دروس دریافت می‌شود.
+  useEffect(() => {
+    if (activeTab !== "relations") return;
 
-  return () => {
-    cancelled = true;
-  };
-}, [loadMeetings]);
+    let cancelled = false;
 
-useEffect(() => {
-  let cancelled = false;
+    const load = async () => {
+      try {
+        await loadAllCourses();
+      } catch (err) {
+        if (!cancelled) showError(err.message);
+      }
+    };
 
-  const load = async () => {
-    await Promise.resolve();
+    load();
 
-    if (cancelled) return;
-
-    try {
-      await loadRelations();
-    } catch (err) {
-      if (!cancelled) showError(err.message);
-    }
-  };
-
-  load();
-
-  return () => {
-    cancelled = true;
-  };
-}, [loadRelations]);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, loadAllCourses]);
 
   const resetForms = () => {
     setEditingId(null);
@@ -391,6 +427,7 @@ useEffect(() => {
 
   const editTerm = (term) => {
     setEditingId(term.id);
+
     setTermForm({
       code: term.code || "",
       title: term.title || "",
@@ -425,6 +462,7 @@ useEffect(() => {
       await api(`/api/academic-terms/${id}/activate`, {
         method: "POST",
       });
+
       await loadTerms();
     }, "ترم فعال تغییر کرد.");
   };
@@ -436,12 +474,15 @@ useEffect(() => {
       await api(`/api/academic-terms/${id}`, {
         method: "DELETE",
       });
+
       await loadTerms();
+      await loadAllCourses();
     }, "ترم حذف شد.");
   };
 
   const editCourse = (course) => {
     setEditingId(course.id);
+
     setCourseForm({
       code: course.code || "",
       name: course.name || "",
@@ -483,6 +524,10 @@ useEffect(() => {
 
       resetForms();
       await loadCourses();
+
+      if (activeTab === "relations") {
+        await loadAllCourses();
+      }
     }, "درس با موفقیت ذخیره شد.");
   };
 
@@ -493,12 +538,15 @@ useEffect(() => {
       await api(`/api/courses/${id}`, {
         method: "DELETE",
       });
+
       await loadCourses();
+      await loadAllCourses();
     }, "درس حذف شد.");
   };
 
   const editInstructor = (instructor) => {
     setEditingId(instructor.id);
+
     setInstructorForm({
       firstName: instructor.firstName || "",
       lastName: instructor.lastName || "",
@@ -512,6 +560,7 @@ useEffect(() => {
 
     await run(async () => {
       const method = editingId ? "PUT" : "POST";
+
       const url = editingId
         ? `/api/instructors/${editingId}`
         : "/api/instructors";
@@ -533,12 +582,14 @@ useEffect(() => {
       await api(`/api/instructors/${id}`, {
         method: "DELETE",
       });
+
       await loadInstructors();
     }, "استاد حذف شد.");
   };
 
   const editGroup = (group) => {
     setEditingId(group.id);
+
     setGroupForm({
       groupNumber: group.groupNumber ?? "",
       capacity: group.capacity ?? 30,
@@ -586,7 +637,10 @@ useEffect(() => {
         method: "DELETE",
       });
 
-      if (selectedGroupId === id) setSelectedGroupId("");
+      if (selectedGroupId === id) {
+        setSelectedGroupId("");
+      }
+
       await loadGroups();
     }, "گروه درسی حذف شد.");
   };
@@ -665,6 +719,7 @@ useEffect(() => {
       await api(`/api/class-meetings/${id}`, {
         method: "DELETE",
       });
+
       await loadMeetings();
     }, "جلسه حذف شد.");
   };
@@ -673,7 +728,12 @@ useEffect(() => {
     event.preventDefault();
 
     if (!selectedCourseId || !relationForm.relatedCourseId) {
-      showError("درس موردنظر را انتخاب کن.");
+      showError("درس اصلی و درس مرتبط را انتخاب کن.");
+      return;
+    }
+
+    if (selectedCourseId === relationForm.relatedCourseId) {
+      showError("یک درس نمی‌تواند با خودش رابطه داشته باشد.");
       return;
     }
 
@@ -699,12 +759,14 @@ useEffect(() => {
       await api(`/api/course-relations/${id}`, {
         method: "DELETE",
       });
+
       await loadRelations();
     }, "رابطه حذف شد.");
   };
 
   const instructorName = (instructor) => {
     if (!instructor) return "تعیین نشده";
+
     return (
       instructor.fullName ||
       `${instructor.firstName || ""} ${instructor.lastName || ""}`.trim() ||
@@ -713,12 +775,18 @@ useEffect(() => {
   };
 
   const getDayName = (day) => {
-    if (typeof day === "number") return DAYS[day] || "نامشخص";
+    if (typeof day === "number") {
+      return DAYS[day] || "نامشخص";
+    }
+
     return day || "نامشخص";
   };
 
   const isActive = (term) =>
     term.status === 1 || term.status === "Active";
+
+  const getCourseTerm = (course) =>
+    terms.find((term) => term.id === course?.academicTermId);
 
   const renderTerms = () => (
     <>
@@ -772,6 +840,7 @@ useEffect(() => {
           <ActionButton type="submit" disabled={busy}>
             {editingId ? "ذخیره تغییرات" : "ایجاد ترم"}
           </ActionButton>
+
           {editingId && (
             <ActionButton variant="secondary" onClick={resetForms}>
               انصراف
@@ -874,7 +943,10 @@ useEffect(() => {
             label="نوع درس"
             value={courseForm.type}
             onChange={(e) =>
-              setCourseForm({ ...courseForm, type: Number(e.target.value) })
+              setCourseForm({
+                ...courseForm,
+                type: Number(e.target.value),
+              })
             }
           >
             <option value={0}>نظری</option>
@@ -884,9 +956,13 @@ useEffect(() => {
         </div>
 
         <div className="admin-form-actions">
-          <ActionButton type="submit" disabled={busy || !activeTermId}>
+          <ActionButton
+            type="submit"
+            disabled={busy || !activeTermId}
+          >
             {editingId ? "ذخیره تغییرات" : "افزودن درس"}
           </ActionButton>
+
           {editingId && (
             <ActionButton variant="secondary" onClick={resetForms}>
               انصراف
@@ -920,6 +996,7 @@ useEffect(() => {
                 >
                   ویرایش
                 </ActionButton>
+
                 <ActionButton
                   variant="danger"
                   onClick={() => deleteCourse(course.id)}
@@ -992,6 +1069,7 @@ useEffect(() => {
           <ActionButton type="submit" disabled={busy}>
             {editingId ? "ذخیره تغییرات" : "افزودن استاد"}
           </ActionButton>
+
           {editingId && (
             <ActionButton variant="secondary" onClick={resetForms}>
               انصراف
@@ -1010,8 +1088,12 @@ useEffect(() => {
             <div className="admin-item" key={instructor.id}>
               <div className="admin-item-info">
                 <strong>{instructorName(instructor)}</strong>
-                <span>کد پرسنلی: {instructor.personnelCode || "—"}</span>
-                <span>تماس: {instructor.phoneNumber || "—"}</span>
+                <span>
+                  کد پرسنلی: {instructor.personnelCode || "—"}
+                </span>
+                <span>
+                  تماس: {instructor.phoneNumber || "—"}
+                </span>
               </div>
 
               <div className="admin-item-actions">
@@ -1021,6 +1103,7 @@ useEffect(() => {
                 >
                   ویرایش
                 </ActionButton>
+
                 <ActionButton
                   variant="danger"
                   onClick={() => deleteInstructor(instructor.id)}
@@ -1051,6 +1134,7 @@ useEffect(() => {
           }}
         >
           <option value="">انتخاب درس</option>
+
           {courses.map((course) => (
             <option key={course.id} value={course.id}>
               {course.code} - {course.name}
@@ -1099,6 +1183,7 @@ useEffect(() => {
           >
             {editingId ? "ذخیره تغییرات" : "افزودن گروه"}
           </ActionButton>
+
           {editingId && (
             <ActionButton variant="secondary" onClick={resetForms}>
               انصراف
@@ -1131,6 +1216,7 @@ useEffect(() => {
                   disabled={busy}
                 >
                   <option value="">بدون استاد</option>
+
                   {instructors.map((instructor) => (
                     <option key={instructor.id} value={instructor.id}>
                       {instructorName(instructor)}
@@ -1185,6 +1271,7 @@ useEffect(() => {
           }}
         >
           <option value="">انتخاب گروه</option>
+
           {groups.map((group) => (
             <option key={group.id} value={group.id}>
               گروه {group.groupNumber}
@@ -1248,6 +1335,7 @@ useEffect(() => {
           >
             {editingId ? "ذخیره تغییرات" : "افزودن جلسه"}
           </ActionButton>
+
           {editingId && (
             <ActionButton variant="secondary" onClick={resetForms}>
               انصراف
@@ -1279,6 +1367,7 @@ useEffect(() => {
                 >
                   ویرایش
                 </ActionButton>
+
                 <ActionButton
                   variant="danger"
                   onClick={() => deleteMeeting(meeting.id)}
@@ -1304,10 +1393,12 @@ useEffect(() => {
           value={selectedCourseId}
           onChange={(e) => {
             setSelectedCourseId(e.target.value);
-            resetForms();
+            setRelationForm(EMPTY_RELATION);
+            setEditingId(null);
           }}
         >
           <option value="">انتخاب درس</option>
+
           {courses.map((course) => (
             <option key={course.id} value={course.id}>
               {course.code} - {course.name}
@@ -1329,15 +1420,23 @@ useEffect(() => {
                 relatedCourseId: e.target.value,
               })
             }
+            required
           >
             <option value="">انتخاب درس مرتبط</option>
-            {courses
+
+            {allCourses
               .filter((course) => course.id !== selectedCourseId)
-              .map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.code} - {course.name}
-                </option>
-              ))}
+              .map((course) => {
+                const term = getCourseTerm(course);
+
+                return (
+                  <option key={course.id} value={course.id}>
+                    {course.code} - {course.name}
+                    {" | "}
+                    {term?.code || "ترم نامشخص"}
+                  </option>
+                );
+              })}
           </Select>
 
           <Select
@@ -1358,37 +1457,67 @@ useEffect(() => {
         <div className="admin-form-actions">
           <ActionButton
             type="submit"
-            disabled={busy || !selectedCourseId}
+            disabled={
+              busy ||
+              !selectedCourseId ||
+              !relationForm.relatedCourseId
+            }
           >
             ثبت رابطه
           </ActionButton>
         </div>
+
+        <p className="admin-help-text">
+          درس اصلی از ترم انتخاب‌شده است؛ درس مرتبط می‌تواند از هر ترم
+          ثبت‌شده‌ای انتخاب شود.
+        </p>
       </form>
 
       <div className="admin-list">
         <h3>روابط ثبت‌شده</h3>
 
-        {relations.length === 0 ? (
+        {!selectedCourseId ? (
+          <EmptyState>ابتدا درس اصلی را انتخاب کن.</EmptyState>
+        ) : relations.length === 0 ? (
           <EmptyState>رابطه‌ای برای این درس ثبت نشده است.</EmptyState>
         ) : (
           relations.map((relation) => {
-            const relatedCourse = courses.find(
-              (course) => course.id === relation.relatedCourseId
-            );
+            const relatedCourse =
+              allCourses.find(
+                (course) => course.id === relation.relatedCourseId
+              ) || relation.relatedCourse;
+
+            const relatedTerm = getCourseTerm(relatedCourse);
+
+            const isPrerequisite =
+              relation.type === 0 ||
+              relation.type === "Prerequisite";
 
             return (
               <div className="admin-item" key={relation.id}>
                 <div className="admin-item-info">
                   <strong>
                     {relatedCourse?.name ||
-                      relation.relatedCourse?.name ||
+                      relation.relatedCourseName ||
                       "درس مرتبط"}
                   </strong>
+
                   <span>
-                    {relation.type === 0 ||
-                    relation.type === "Prerequisite"
-                      ? "پیش‌نیاز"
-                      : "هم‌نیاز"}
+                    کد درس:{" "}
+                    {relatedCourse?.code ||
+                      relation.relatedCourseCode ||
+                      "—"}
+                  </span>
+
+                  <span>
+                    ترم:{" "}
+                    {relatedTerm?.code ||
+                      relation.relatedTermCode ||
+                      "—"}
+                  </span>
+
+                  <span>
+                    {isPrerequisite ? "پیش‌نیاز" : "هم‌نیاز"}
                   </span>
                 </div>
 
@@ -1411,16 +1540,22 @@ useEffect(() => {
     switch (activeTab) {
       case "terms":
         return renderTerms();
+
       case "courses":
         return renderCourses();
+
       case "instructors":
         return renderInstructors();
+
       case "groups":
         return renderGroups();
+
       case "meetings":
         return renderMeetings();
+
       case "relations":
         return renderRelations();
+
       default:
         return null;
     }
@@ -1452,12 +1587,16 @@ useEffect(() => {
         <section className="admin-overview">
           <div>
             <span>ترم فعال</span>
-            <strong>{activeTerm?.title || "ترمی فعال نیست"}</strong>
+            <strong>
+              {activeTerm?.title || "ترمی فعال نیست"}
+            </strong>
           </div>
+
           <div>
             <span>تعداد دروس</span>
             <strong>{courses.length}</strong>
           </div>
+
           <div>
             <span>تعداد استادان</span>
             <strong>{instructors.length}</strong>
@@ -1504,30 +1643,33 @@ useEffect(() => {
                 <h2>
                   {TABS.find((tab) => tab.id === activeTab)?.label}
                 </h2>
+
                 <p>
                   اطلاعات این بخش را مشاهده و مدیریت کن.
                 </p>
               </div>
 
-              {activeTab !== "terms" && activeTab !== "instructors" && (
-                <select
-                  className="admin-input admin-term-select"
-                  value={activeTermId}
-                  onChange={(e) => {
-                    setActiveTermId(e.target.value);
-                    setSelectedCourseId("");
-                    setSelectedGroupId("");
-                    resetForms();
-                  }}
-                >
-                  <option value="">انتخاب ترم</option>
-                  {terms.map((term) => (
-                    <option key={term.id} value={term.id}>
-                      {term.title}
-                    </option>
-                  ))}
-                </select>
-              )}
+              {activeTab !== "terms" &&
+                activeTab !== "instructors" && (
+                  <select
+                    className="admin-input admin-term-select"
+                    value={activeTermId}
+                    onChange={(e) => {
+                      setActiveTermId(e.target.value);
+                      setSelectedCourseId("");
+                      setSelectedGroupId("");
+                      resetForms();
+                    }}
+                  >
+                    <option value="">انتخاب ترم</option>
+
+                    {terms.map((term) => (
+                      <option key={term.id} value={term.id}>
+                        {term.title}
+                      </option>
+                    ))}
+                  </select>
+                )}
             </div>
 
             {renderContent()}

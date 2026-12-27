@@ -5,6 +5,9 @@ namespace SmartPlanner.API.DTOs;
 public class CreateInstructorRequest
 {
     [Required]
+    public Guid UniversityId { get; set; }
+
+    [Required]
     [StringLength(100, MinimumLength = 2)]
     public string FirstName { get; set; } = string.Empty;
 

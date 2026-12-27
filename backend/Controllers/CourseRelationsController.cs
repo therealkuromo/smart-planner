@@ -45,6 +45,7 @@ public class CourseRelationsController : ControllerBase
         var relations = await _db.CourseRelations
             .Where(x => x.CourseId == courseId)
             .Include(x => x.RelatedCourse)
+                .ThenInclude(x => x.AcademicTerm)
             .OrderBy(x => x.Type)
             .Select(x => new
             {
@@ -53,6 +54,7 @@ public class CourseRelationsController : ControllerBase
                 x.RelatedCourseId,
                 RelatedCourseCode = x.RelatedCourse.Code,
                 RelatedCourseName = x.RelatedCourse.Name,
+                RelatedTermCode = x.RelatedCourse.AcademicTerm.Code,
                 x.Type,
                 x.CreatedAt
             })
@@ -75,6 +77,14 @@ public class CourseRelationsController : ControllerBase
             });
         }
 
+        if (!Enum.IsDefined(typeof(CourseRelationType), request.Type))
+        {
+            return BadRequest(new
+            {
+                Message = "نوع رابطه آموزشی نامعتبر است."
+            });
+        }
+
         if (request.CourseId == request.RelatedCourseId)
         {
             return BadRequest(new
@@ -83,8 +93,8 @@ public class CourseRelationsController : ControllerBase
             });
         }
 
-
         var course = await _db.Courses
+            .Include(x => x.AcademicTerm)
             .FirstOrDefaultAsync(x => x.Id == request.CourseId);
 
         if (course is null)
@@ -96,6 +106,7 @@ public class CourseRelationsController : ControllerBase
         }
 
         var relatedCourse = await _db.Courses
+            .Include(x => x.AcademicTerm)
             .FirstOrDefaultAsync(x => x.Id == request.RelatedCourseId);
 
         if (relatedCourse is null)
@@ -106,40 +117,55 @@ public class CourseRelationsController : ControllerBase
             });
         }
 
-        if (course.AcademicTermId != relatedCourse.AcademicTermId)
-        {
-            return BadRequest(new
-            {
-                Message = "دو درس باید متعلق به یک نیمسال باشند."
-            });
-        }
-    if (request.Type == CourseRelationType.Prerequisite)
-{
-    var createsCycle = await WouldCreatePrerequisiteCycleAsync(
-        request.CourseId,
-        request.RelatedCourseId,
-        course.AcademicTermId
-    );
+        // روابط می‌توانند بین دو نیمسال متفاوت باشند.
+        // برای مثال، درس ترم جاری می‌تواند پیش‌نیاز خود را
+        // به رکورد همان درس در ترم قبلی متصل کند.
 
-    if (createsCycle)
-    {
-        return BadRequest(new
-        {
-            Message = "ثبت این پیش‌نیاز باعث ایجاد چرخه در روابط پیش‌نیازی می‌شود."
-        });
-    }
-}
-        var exists = await _db.CourseRelations
+        var existingRelation = await _db.CourseRelations
             .AnyAsync(x =>
                 x.CourseId == request.CourseId &&
                 x.RelatedCourseId == request.RelatedCourseId);
 
-        if (exists)
+        if (existingRelation)
         {
             return Conflict(new
             {
                 Message = "این رابطه آموزشی قبلاً ثبت شده است."
             });
+        }
+
+        // برای هم‌نیاز، ثبت رابطه معکوس نیز تکراری محسوب می‌شود.
+        if (request.Type == CourseRelationType.Corequisite)
+        {
+            var reverseRelation = await _db.CourseRelations
+                .AnyAsync(x =>
+                    x.Type == CourseRelationType.Corequisite &&
+                    x.CourseId == request.RelatedCourseId &&
+                    x.RelatedCourseId == request.CourseId);
+
+            if (reverseRelation)
+            {
+                return Conflict(new
+                {
+                    Message = "رابطه هم‌نیازی بین این دو درس قبلاً ثبت شده است."
+                });
+            }
+        }
+
+        if (request.Type == CourseRelationType.Prerequisite)
+        {
+            var createsCycle = await WouldCreatePrerequisiteCycleAsync(
+                request.CourseId,
+                request.RelatedCourseId
+            );
+
+            if (createsCycle)
+            {
+                return BadRequest(new
+                {
+                    Message = "ثبت این پیش‌نیاز باعث ایجاد چرخه در روابط پیش‌نیازی می‌شود."
+                });
+            }
         }
 
         var relation = new CourseRelation
@@ -181,55 +207,52 @@ public class CourseRelationsController : ControllerBase
         return NoContent();
     }
 
-private async Task<bool> WouldCreatePrerequisiteCycleAsync(
-    Guid courseId,
-    Guid relatedCourseId,
-    Guid academicTermId)
-{
-    var relations = await _db.CourseRelations
-        .Where(x =>
-            x.Type == CourseRelationType.Prerequisite &&
-            x.Course.AcademicTermId == academicTermId)
-        .Select(x => new
-        {
-            x.CourseId,
-            x.RelatedCourseId
-        })
-        .ToListAsync();
-
-    var visited = new HashSet<Guid>();
-    var queue = new Queue<Guid>();
-
-    queue.Enqueue(relatedCourseId);
-
-    while (queue.Count > 0)
+    // جلوگیری از ایجاد چرخه در روابط پیش‌نیازی
+    private async Task<bool> WouldCreatePrerequisiteCycleAsync(
+        Guid courseId,
+        Guid relatedCourseId)
     {
-        var currentCourseId = queue.Dequeue();
-
-        if (currentCourseId == courseId)
-        {
-            return true;
-        }
-
-        if (!visited.Add(currentCourseId))
-        {
-            continue;
-        }
-
-        var nextCourses = relations
-            .Where(x => x.CourseId == currentCourseId)
-            .Select(x => x.RelatedCourseId);
-
-        foreach (var nextCourseId in nextCourses)
-        {
-            if (!visited.Contains(nextCourseId))
+        var relations = await _db.CourseRelations
+            .Where(x => x.Type == CourseRelationType.Prerequisite)
+            .Select(x => new
             {
-                queue.Enqueue(nextCourseId);
+                x.CourseId,
+                x.RelatedCourseId
+            })
+            .ToListAsync();
+
+        var visited = new HashSet<Guid>();
+        var queue = new Queue<Guid>();
+
+        queue.Enqueue(relatedCourseId);
+
+        while (queue.Count > 0)
+        {
+            var currentCourseId = queue.Dequeue();
+
+            if (currentCourseId == courseId)
+            {
+                return true;
+            }
+
+            if (!visited.Add(currentCourseId))
+            {
+                continue;
+            }
+
+            var nextCourses = relations
+                .Where(x => x.CourseId == currentCourseId)
+                .Select(x => x.RelatedCourseId);
+
+            foreach (var nextCourseId in nextCourses)
+            {
+                if (!visited.Contains(nextCourseId))
+                {
+                    queue.Enqueue(nextCourseId);
+                }
             }
         }
+
+        return false;
     }
-
-    return false;
-}
-
 }

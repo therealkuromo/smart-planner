@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,7 @@ public class InstructorsController : ControllerBase
     }
 
     // GET: api/instructors?universityId={id}&search={text}
+    [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] Guid? universityId,

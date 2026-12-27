@@ -3,10 +3,51 @@ using StackExchange.Redis;
 using Microsoft.EntityFrameworkCore;
 using SmartPlanner.API.Data;
 using SmartPlanner.API.Seeding;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+
+var jwtIssuer = builder.Configuration["Authentication:Jwt:Issuer"];
+var jwtAudience = builder.Configuration["Authentication:Jwt:Audience"];
+var jwtSigningKey = builder.Configuration["Authentication:Jwt:SigningKey"];
+
+if (string.IsNullOrWhiteSpace(jwtIssuer) ||
+    string.IsNullOrWhiteSpace(jwtAudience) ||
+    string.IsNullOrWhiteSpace(jwtSigningKey) ||
+    Encoding.UTF8.GetByteCount(jwtSigningKey) < 32)
+{
+    throw new InvalidOperationException(
+        "JWT configuration is missing. Set Authentication:Jwt:Issuer, Audience, and a SigningKey of at least 32 bytes.");
+}
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtIssuer,
+            ValidateAudience = true,
+            ValidAudience = jwtAudience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSigningKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+    });
+
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
 
 builder.Services.AddScoped<PlanGeneratorService>();
 builder.Services.AddScoped<PlanValidationService>();
@@ -61,7 +102,7 @@ app.MapGet("/health", () => Results.Ok(new
 {
     Status = "Healthy",
     Application = "SmartPlanner.API"
-}));
+})).AllowAnonymous();
 
 // Database Health Check
 app.MapGet("/health/database", async (AppDbContext db) =>
@@ -75,7 +116,7 @@ app.MapGet("/health/database", async (AppDbContext db) =>
             Database = "PostgreSQL"
         })
         : Results.StatusCode(503);
-});
+}).AllowAnonymous();
 
 // Redis Health Check
 app.MapGet("/health/redis", async (IConnectionMultiplexer redis) =>

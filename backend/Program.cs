@@ -130,9 +130,11 @@ app.MapGet("/health/redis", async (IConnectionMultiplexer redis) =>
         Service = "Redis",
         ResponseTime = $"{result.TotalMilliseconds:F2} ms"
     });
-});
+}).AllowAnonymous();
 
 app.UseCors("Frontend");
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllers();
 

@@ -31,8 +31,19 @@ const EMPTY = {
 async function api(path, options = {}) {
   const response = await fetch(API + path, {
     ...options,
-    headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers },
+    headers: {
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(sessionStorage.getItem("sp_admin_token")
+        ? { Authorization: "Bearer " + sessionStorage.getItem("sp_admin_token") }
+        : {}),
+      ...options.headers,
+    },
   });
+  if (response.status === 401) {
+    sessionStorage.removeItem("sp_admin_token");
+    window.location.replace("/admin/login");
+    throw new Error("نشست مدیر منقضی شده است. دوباره وارد شوید.");
+  }
   const raw = await response.text();
   let data = null;
   if (raw) {
@@ -332,7 +343,7 @@ export default function AdminPanel() {
     <div className="admin-page" dir="rtl">
       <header className="admin-header">
         <div><div className="admin-brand">SMART PLANNER</div><h1>مدیریت آموزشی</h1><p>مدیریت بانک دروس، برنامه رشته، ارائه‌های ترمی و زمان‌بندی کلاس‌ها</p></div>
-        <a className="admin-back-link" href="/">بازگشت به سامانه دانشجو</a>
+        <div className="admin-header-actions"><a className="admin-back-link" href="/">بازگشت به سامانه دانشجو</a><button type="button" className="admin-logout-btn" onClick={() => { sessionStorage.removeItem("sp_admin_token"); window.location.replace("/admin/login"); }}>خروج از حساب</button></div>
       </header>
       <main className="admin-container">
         <section className="admin-overview">

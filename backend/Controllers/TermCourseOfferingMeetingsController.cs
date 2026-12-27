@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -58,6 +59,7 @@ public class TermCourseOfferingMeetingsController : ControllerBase
 
     // GET:
     // api/term-course-offerings/{offeringId}/groups/{groupId}/meetings
+    [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> GetAll(
         Guid offeringId,

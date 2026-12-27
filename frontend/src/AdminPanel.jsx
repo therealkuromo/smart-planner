@@ -24,7 +24,7 @@ const EMPTY = {
   instructor: { firstName: "", lastName: "", personnelCode: "", phoneNumber: "" },
   offering: { programCourseId: "" },
   group: { groupNumber: 1, capacity: 30, instructorId: "" },
-  meeting: { dayOfWeek: "Saturday", startTime: "08:00", endTime: "10:00" },
+  meeting: { dayOfWeek: 0, startTime: "08:00", endTime: "10:00" },
   relation: { relatedProgramCourseId: "", type: 0 },
 };
 
@@ -288,7 +288,7 @@ export default function AdminPanel() {
     if (!selectedOfferingId || !selectedGroupId) { fail(new Error("ابتدا گروه درسی را انتخاب کنید.")); return; }
     await run(async () => {
       const f = forms.meeting;
-      const body = { dayOfWeek: f.dayOfWeek, startTime: f.startTime, endTime: f.endTime };
+      const body = { dayOfWeek: Number(f.dayOfWeek), startTime: f.startTime, endTime: f.endTime };
       const base = "/api/term-course-offerings/" + selectedOfferingId + "/groups/" + selectedGroupId + "/meetings";
       if (editing?.kind === "meeting") await api(base + "/" + editing.id, { method: "PUT", body: JSON.stringify(body) });
       else await api(base, { method: "POST", body: JSON.stringify(body) });
@@ -297,7 +297,7 @@ export default function AdminPanel() {
   };
   const editMeeting = item => {
     setEditing({ kind: "meeting", id: item.id });
-    setForms(x => ({ ...x, meeting: { dayOfWeek: item.dayOfWeek, startTime: String(item.startTime).slice(0, 5), endTime: String(item.endTime).slice(0, 5) } }));
+    setForms(x => ({ ...x, meeting: { dayOfWeek: DAY_VALUES.indexOf(item.dayOfWeek), startTime: String(item.startTime).slice(0, 5), endTime: String(item.endTime).slice(0, 5) } }));
   };
   const deleteMeeting = id => run(async () => {
     await api("/api/term-course-offerings/" + selectedOfferingId + "/groups/" + selectedGroupId + "/meetings/" + id, { method: "DELETE" });
@@ -387,7 +387,7 @@ export default function AdminPanel() {
               </div><FormActions editing={editing?.kind === "group"} onCancel={() => resetForm("group")} busy={busy} /></form>
               <div className="admin-list"><h3>گروه‌های این ارائه</h3>{groups.length ? groups.map(g => <Item key={g.id} title={"گروه " + g.groupNumber} detail={"ظرفیت " + g.capacity + " نفر | " + (g.instructor?.fullName || "استاد تعیین نشده") + " | " + (g.meetings?.length || 0) + " جلسه"} actions={<><Button variant="secondary" onClick={() => { setSelectedGroupId(g.id); setTab("groups"); }}>جلسات</Button><Button variant="secondary" onClick={() => editGroup(g)}>ویرایش</Button><Button variant="danger" onClick={() => deleteGroup(g.id)}>حذف</Button></>} />) : <Empty>برای این ارائه هنوز گروهی تعریف نشده است.</Empty>}</div>
               {selectedGroup && <><form className="admin-form" onSubmit={saveMeeting}><h3>{editing?.kind === "meeting" ? "ویرایش جلسه" : "افزودن جلسه به گروه " + selectedGroup.groupNumber}</h3><div className="admin-form-grid">
-                <Select label="روز هفته" value={forms.meeting.dayOfWeek} onChange={e => setForm("meeting", { dayOfWeek: e.target.value })}>{DAY_VALUES.map((d, i) => <option key={d} value={d}>{DAYS[i]}</option>)}</Select>
+                <Select label="روز هفته" value={forms.meeting.dayOfWeek} onChange={e => setForm("meeting", { dayOfWeek: e.target.value })}>{DAY_VALUES.map((d, i) => <option key={d} value={i}>{DAYS[i]}</option>)}</Select>
                 <Input label="ساعت شروع" type="time" value={forms.meeting.startTime} onChange={e => setForm("meeting", { startTime: e.target.value })} required />
                 <Input label="ساعت پایان" type="time" value={forms.meeting.endTime} onChange={e => setForm("meeting", { endTime: e.target.value })} required />
               </div><FormActions editing={editing?.kind === "meeting"} onCancel={() => resetForm("meeting")} busy={busy} /></form>

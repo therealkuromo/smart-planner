@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,7 @@ namespace SmartPlanner.API.Controllers;
 
 [ApiController]
 [Route("api/planner")]
+[AllowAnonymous]
 public class PlannerController : ControllerBase
 {
     private readonly PlanGeneratorService _planner;

@@ -123,28 +123,28 @@ export default function AdminPanel() {
     setProgramCourses(Array.isArray(data) ? data : []);
   }, []);
   const loadOfferings = useCallback(async () => {
-    if (!activeTermId) { setOfferings([]); return; }
+    if (!activeTermId) return [];
     const data = await api("/api/term-course-offerings?academicTermId=" + activeTermId + "&academicProgramId=" + PROGRAM_ID);
-    setOfferings(Array.isArray(data) ? data : []);
+    return Array.isArray(data) ? data : [];
   }, [activeTermId]);
   const loadInstructors = useCallback(async () => {
     const data = await api("/api/instructors?universityId=" + UNIVERSITY_ID);
     setInstructors(Array.isArray(data) ? data : []);
   }, []);
   const loadGroups = useCallback(async () => {
-    if (!selectedOfferingId) { setGroups([]); return; }
+    if (!selectedOfferingId) return [];
     const data = await api("/api/term-course-offerings/" + selectedOfferingId + "/groups");
-    setGroups(Array.isArray(data) ? data : []);
+    return Array.isArray(data) ? data : [];
   }, [selectedOfferingId]);
   const loadMeetings = useCallback(async () => {
-    if (!selectedOfferingId || !selectedGroupId) { setMeetings([]); return; }
+    if (!selectedOfferingId || !selectedGroupId) return [];
     const data = await api("/api/term-course-offerings/" + selectedOfferingId + "/groups/" + selectedGroupId + "/meetings");
-    setMeetings(Array.isArray(data) ? data : []);
+    return Array.isArray(data) ? data : [];
   }, [selectedOfferingId, selectedGroupId]);
   const loadRelations = useCallback(async () => {
-    if (!selectedProgramCourseId) { setRelations([]); return; }
+    if (!selectedProgramCourseId) return [];
     const data = await api("/api/program-courses/" + selectedProgramCourseId);
-    setRelations(data?.relations || []);
+    return data?.relations || [];
   }, [selectedProgramCourseId]);
 
   const refreshAll = useCallback(async () => {
@@ -161,10 +161,10 @@ export default function AdminPanel() {
     })();
     return () => { alive = false; };
   }, [refreshAll]);
-  useEffect(() => { loadOfferings().catch(fail); }, [loadOfferings]);
-  useEffect(() => { loadGroups().catch(fail); }, [loadGroups]);
-  useEffect(() => { loadMeetings().catch(fail); }, [loadMeetings]);
-  useEffect(() => { loadRelations().catch(fail); }, [loadRelations]);
+  useEffect(() => { loadOfferings().then(setOfferings).catch(fail); }, [loadOfferings]);
+  useEffect(() => { loadGroups().then(setGroups).catch(fail); }, [loadGroups]);
+  useEffect(() => { loadMeetings().then(setMeetings).catch(fail); }, [loadMeetings]);
+  useEffect(() => { loadRelations().then(setRelations).catch(fail); }, [loadRelations]);
 
   const filteredCatalog = useMemo(() => {
     const q = search.trim().toLocaleLowerCase();
@@ -238,12 +238,12 @@ export default function AdminPanel() {
     if (!activeTermId) { fail(new Error("ابتدا یک نیمسال انتخاب کنید.")); return; }
     await run(async () => {
       await api("/api/term-course-offerings", { method: "POST", body: JSON.stringify({ academicTermId: activeTermId, programCourseId: forms.offering.programCourseId }) });
-      setForm("offering", { programCourseId: "" }); await loadOfferings();
+      setForm("offering", { programCourseId: "" }); setOfferings(await loadOfferings());
     }, "ارائه درس برای نیمسال ثبت شد.");
   };
   const toggleOffering = item => run(async () => {
     await api("/api/term-course-offerings/" + item.id + "/status?isActive=" + (!item.isActive), { method: "PATCH" });
-    await loadOfferings();
+    setOfferings(await loadOfferings());
   }, item.isActive ? "ارائه غیرفعال شد." : "ارائه فعال شد.");
 
   const saveInstructor = async e => {
@@ -268,7 +268,7 @@ export default function AdminPanel() {
       const body = { groupNumber: Number(f.groupNumber), capacity: Number(f.capacity), instructorId: f.instructorId || null };
       if (editing?.kind === "group") await api("/api/term-course-offering-groups/" + editing.id, { method: "PUT", body: JSON.stringify(body) });
       else await api("/api/term-course-offerings/" + selectedOfferingId + "/groups", { method: "POST", body: JSON.stringify(body) });
-      resetForm("group"); await loadGroups();
+      resetForm("group"); setGroups(await loadGroups());
     }, "گروه درسی ذخیره شد.");
   };
   const editGroup = item => {
@@ -280,7 +280,7 @@ export default function AdminPanel() {
     run(async () => {
       await api("/api/term-course-offering-groups/" + id, { method: "DELETE" });
       if (selectedGroupId === id) setSelectedGroupId("");
-      await loadGroups();
+      setGroups(await loadGroups());
     }, "گروه حذف شد.");
   };
   const saveMeeting = async e => {
@@ -292,7 +292,7 @@ export default function AdminPanel() {
       const base = "/api/term-course-offerings/" + selectedOfferingId + "/groups/" + selectedGroupId + "/meetings";
       if (editing?.kind === "meeting") await api(base + "/" + editing.id, { method: "PUT", body: JSON.stringify(body) });
       else await api(base, { method: "POST", body: JSON.stringify(body) });
-      resetForm("meeting"); await loadMeetings();
+      resetForm("meeting"); setMeetings(await loadMeetings());
     }, "جلسه کلاسی ذخیره شد.");
   };
   const editMeeting = item => {
@@ -301,7 +301,7 @@ export default function AdminPanel() {
   };
   const deleteMeeting = id => run(async () => {
     await api("/api/term-course-offerings/" + selectedOfferingId + "/groups/" + selectedGroupId + "/meetings/" + id, { method: "DELETE" });
-    await loadMeetings();
+    setMeetings(await loadMeetings());
   }, "جلسه حذف شد.");
 
   const saveRelation = async e => {
@@ -309,16 +309,16 @@ export default function AdminPanel() {
     if (!selectedProgramCourseId || !forms.relation.relatedProgramCourseId) { fail(new Error("هر دو درس را انتخاب کنید.")); return; }
     await run(async () => {
       await api("/api/program-courses/" + selectedProgramCourseId + "/relations", { method: "POST", body: JSON.stringify({ relatedProgramCourseId: forms.relation.relatedProgramCourseId, type: Number(forms.relation.type) }) });
-      setForm("relation", { relatedProgramCourseId: "", type: 0 }); await loadRelations();
+      setForm("relation", { relatedProgramCourseId: "", type: 0 }); setRelations(await loadRelations());
     }, "رابطه آموزشی ثبت شد.");
   };
   const deleteRelation = id => run(async () => {
     await api("/api/program-courses/" + selectedProgramCourseId + "/relations/" + id, { method: "DELETE" });
-    await loadRelations();
+    setRelations(await loadRelations());
   }, "رابطه آموزشی حذف شد.");
 
   const termStatus = term => term.status === 1 || term.status === "Active" ? "فعال" : term.status === 2 || term.status === "Archived" ? "بایگانی‌شده" : "پیش‌نویس";
-  const statusActions = item => <Button variant={item.isActive ? "secondary" : "success"} onClick={() => toggleProgramCourse(item)}>{item.isActive ? "غیرفعال‌سازی" : "فعال‌سازی"}</Button>;
+
 
   if (loading) return <div className="admin-loading">در حال بارگذاری پنل مدیریت...</div>;
 

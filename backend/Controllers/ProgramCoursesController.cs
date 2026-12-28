@@ -71,35 +71,30 @@ public class ProgramCoursesController : ControllerBase
                 x.IsMandatory,
                 x.RecommendedSemester,
                 x.IsActive,
-                Relations = x.Relations.Select(r => new
-                {
-                    RelatedProgramCourseId = r.RelatedProgramCourseId,
-                    r.Type,
-                    RelatedCourse = new
-                    {
-                        r.RelatedProgramCourse.LocalCode,
-                        Title = r.RelatedProgramCourse.CatalogCourse.Title,
-                        r.RelatedProgramCourse.Credits
-                    }
-                }).Concat(_db.ProgramCourseRelations
-                    .Where(r => r.RelatedProgramCourseId == x.Id &&
-                                r.Type == CourseRelationType.Corequisite)
-                    .Select(r => new
-                    {
-                        RelatedProgramCourseId = r.ProgramCourseId,
-                        r.Type,
-                        RelatedCourse = new
-                        {
-                            r.ProgramCourse.LocalCode,
-                            Title = r.ProgramCourse.CatalogCourse.Title,
-                            r.ProgramCourse.Credits
-                        }
-                    })).ToList(),
-                RelationsCount = x.Relations.Count
+                IsActive = x.IsActive
             })
             .ToListAsync();
 
-        return Ok(result);
+        var relationMap = await LoadRelationsAsync(result.Select(x => x.Id));
+
+        return Ok(result.Select(x => new
+        {
+            x.Id,
+            x.AcademicProgramId,
+            x.ProgramName,
+            x.UniversityId,
+            x.UniversityName,
+            x.CatalogCourseId,
+            x.CatalogTitle,
+            x.LocalCode,
+            x.Credits,
+            x.Type,
+            x.IsMandatory,
+            x.RecommendedSemester,
+            x.IsActive,
+            Relations = relationMap.GetValueOrDefault(x.Id) ?? new List<object>(),
+            RelationsCount = relationMap.GetValueOrDefault(x.Id)?.Count ?? 0
+        }));
     }
 
     // GET: api/program-courses/{id}
@@ -135,36 +130,6 @@ public class ProgramCoursesController : ControllerBase
                 x.RecommendedSemester,
                 x.IsActive,
 
-                Relations = x.Relations.Select(r => new
-                {
-                    r.Id,
-                    r.ProgramCourseId,
-                    r.RelatedProgramCourseId,
-                    r.Type,
-                    RelatedCourse = new
-                    {
-                        r.RelatedProgramCourse.LocalCode,
-                        Title = r.RelatedProgramCourse.CatalogCourse.Title,
-                        r.RelatedProgramCourse.Credits
-                    },
-                    r.CreatedAt
-                }).Concat(_db.ProgramCourseRelations
-                    .Where(r => r.RelatedProgramCourseId == x.Id &&
-                                r.Type == CourseRelationType.Corequisite)
-                    .Select(r => new
-                    {
-                        r.Id,
-                        r.ProgramCourseId,
-                        RelatedProgramCourseId = r.ProgramCourseId,
-                        r.Type,
-                        RelatedCourse = new
-                        {
-                            r.ProgramCourse.LocalCode,
-                            Title = r.ProgramCourse.CatalogCourse.Title,
-                            r.ProgramCourse.Credits
-                        },
-                        r.CreatedAt
-                    })).ToList()
             })
             .FirstOrDefaultAsync();
 
@@ -176,7 +141,94 @@ public class ProgramCoursesController : ControllerBase
             });
         }
 
-        return Ok(course);
+        var relationMap = await LoadRelationsAsync(new[] { course.Id });
+        return Ok(new
+        {
+            course.Id,
+            course.AcademicProgramId,
+            course.ProgramName,
+            course.UniversityId,
+            course.UniversityName,
+            course.CatalogCourseId,
+            course.CatalogTitle,
+            course.EnglishTitle,
+            course.Codes,
+            course.LocalCode,
+            course.Credits,
+            course.Type,
+            course.IsMandatory,
+            course.RecommendedSemester,
+            course.IsActive,
+            Relations = relationMap.GetValueOrDefault(course.Id) ?? new List<object>()
+        });
+    }
+
+    private async Task<Dictionary<Guid, List<object>>> LoadRelationsAsync(IEnumerable<Guid> ids)
+    {
+        var courseIds = ids.Distinct().ToArray();
+        if (courseIds.Length == 0)
+            return new Dictionary<Guid, List<object>>();
+
+        var rows = await _db.ProgramCourseRelations
+            .AsNoTracking()
+            .Where(r => courseIds.Contains(r.ProgramCourseId) ||
+                        (courseIds.Contains(r.RelatedProgramCourseId) &&
+                         r.Type == CourseRelationType.Corequisite))
+            .Select(r => new
+            {
+                r.Id,
+                r.ProgramCourseId,
+                r.RelatedProgramCourseId,
+                r.Type,
+                r.CreatedAt,
+                SourceCourse = new
+                {
+                    r.ProgramCourse.LocalCode,
+                    Title = r.ProgramCourse.CatalogCourse.Title,
+                    r.ProgramCourse.Credits
+                },
+                TargetCourse = new
+                {
+                    r.RelatedProgramCourse.LocalCode,
+                    Title = r.RelatedProgramCourse.CatalogCourse.Title,
+                    r.RelatedProgramCourse.Credits
+                }
+            })
+            .ToListAsync();
+
+        var result = courseIds.ToDictionary(id => id, _ => new List<object>());
+
+        foreach (var row in rows)
+        {
+            if (result.TryGetValue(row.ProgramCourseId, out var outgoing))
+            {
+                outgoing.Add(new
+                {
+                    row.Id,
+                    row.ProgramCourseId,
+                    row.RelatedProgramCourseId,
+                    row.Type,
+                    RelatedCourse = row.TargetCourse,
+                    row.CreatedAt
+                });
+            }
+
+            if (row.Type == CourseRelationType.Corequisite &&
+                result.TryGetValue(row.RelatedProgramCourseId, out var incoming))
+            {
+                incoming.Add(new
+                {
+                    row.Id,
+                    ProgramCourseId = row.RelatedProgramCourseId,
+                    RelatedProgramCourseId = row.ProgramCourseId,
+                    row.Type,
+                    RelatedCourse = row.SourceCourse,
+                    row.CreatedAt
+                });
+            }
+        }
+
+        return result;
     }
 
     // POST: api/program-courses

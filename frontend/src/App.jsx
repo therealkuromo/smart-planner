@@ -245,6 +245,13 @@ function App() {
           isMandatory: pc.isMandatory,
           offeringId: offering.id,
           termCourseOfferingId: offering.id,
+          relations: (pc.relations || []).map((relation) => ({
+            id: relation.relatedProgramCourseId,
+            type: relation.type,
+            code: relation.relatedCourse?.localCode || "",
+            name: relation.relatedCourse?.title || "درس مرتبط",
+            credits: relation.relatedCourse?.credits ?? 0,
+          })),
         };
       }).filter((course) => course.id && course.offeringId);
       setCourses(currentCourses);
@@ -286,35 +293,10 @@ function App() {
   }, [loadData]);
 
   useEffect(() => {
-    let cancelled = false;
-
-    const loadRequirements = async () => {
-      const entries = await Promise.all(selectedCourses.map(async (courseId) => {
-        try {
-          const detail = await apiGet("/api/program-courses/" + courseId);
-          const relations = (detail.relations || []).map((relation) => ({
-            id: relation.relatedProgramCourseId,
-            type: relation.type,
-            code: relation.relatedCourse?.localCode || "",
-            name: relation.relatedCourse?.title || "درس مرتبط",
-            credits: relation.relatedCourse?.credits ?? 0,
-          }));
-          return [courseId, relations];
-        } catch (err) {
-          console.error("Load course requirements:", err);
-          return [courseId, []];
-        }
-      }));
-
-      if (!cancelled) setCourseRequirements(Object.fromEntries(entries));
-    };
-
-    void loadRequirements();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedCourses, apiGet]);
+    setCourseRequirements(Object.fromEntries(
+      courses.map((course) => [course.id, course.relations || []]),
+    ));
+  }, [courses]);
 
   function togglePassedCourse(courseId) {
     if (isConfirmed) return;
@@ -1061,6 +1043,7 @@ function App() {
                   <span>نام درس</span>
                   <span>واحد</span>
                   <span>کد درس</span>
+                  <span>پیش‌نیاز و هم‌نیاز</span>
                   <span>جلسات ارائه</span>
                 </div>
                 {filteredCourses.map((course) => {
@@ -1084,6 +1067,19 @@ function App() {
                       <strong className="course-list-name">{course.name}</strong>
                       <span className="course-list-credits">{course.credits}</span>
                       <span className="course-list-code">{course.code || "—"}</span>
+                      <span className="course-list-requirements">
+                        {(() => {
+                          const relations = course.relations || [];
+                          const prerequisites = relations.filter((relation) => relation.type === 0 || relation.type === "Prerequisite");
+                          const corequisites = relations.filter((relation) => relation.type === 1 || relation.type === "Corequisite");
+                          return relations.length ? (
+                            <>
+                              {prerequisites.length > 0 && <span><b>پیش‌نیاز:</b> {prerequisites.map((item) => item.code || item.name).join("، ")}</span>}
+                              {corequisites.length > 0 && <span><b>هم‌نیاز:</b> {corequisites.map((item) => item.code || item.name).join("، ")}</span>}
+                            </>
+                          ) : <span>ندارد</span>;
+                        })()}
+                      </span>
                       <span className="course-list-meetings">
                         {groups.length === 0 ? "گروهی ثبت نشده" : groups.map((group) => {
                           const meetings = (group.meetings || []).map((meeting) => {

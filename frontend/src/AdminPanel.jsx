@@ -407,8 +407,10 @@ export default function AdminPanel() {
           <div><span>دروس برنامه رشته</span><strong>{programCourses.length}</strong></div>
           <div><span>ارائه‌های نیمسال انتخابی</span><strong>{offerings.length}</strong></div>
         </section>
-        {error && <div className="admin-alert error"><span>{error}</span><button onClick={() => setError("")}>×</button></div>}
-        {success && <div className="admin-alert success"><span>{success}</span><button onClick={() => setSuccess("")}>×</button></div>}
+        <div className="admin-toast-stack" aria-live="polite" aria-atomic="true">
+          {error && <div className="admin-alert error" role="alert"><span>{error}</span><button type="button" aria-label="بستن اعلان" onClick={() => setError("")}>×</button></div>}
+          {success && <div className="admin-alert success" role="status"><span>{success}</span><button type="button" aria-label="بستن اعلان" onClick={() => setSuccess("")}>×</button></div>}
+        </div>
         <div className="admin-layout">
           <aside className="admin-sidebar"><h3>بخش‌های مدیریت</h3>{TABS.map(([id, label]) => <button key={id} className={"admin-nav-item " + (tab === id ? "active" : "")} onClick={() => { setTab(id); setSearch(""); }}>{label}</button>)}</aside>
           <section className="admin-content">

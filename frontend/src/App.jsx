@@ -89,7 +89,6 @@ function App() {
 
   const [selectedCourses, setSelectedCourses] = useState([]);
   const [passedCourses, setPassedCourses] = useState([]);
-  const [courseRequirements, setCourseRequirements] = useState({});
   const [preferredGroups, setPreferredGroups] = useState({});
   const exportRef = useRef(null);
   const [exporting, setExporting] = useState(false);
@@ -291,12 +290,6 @@ function App() {
       window.clearTimeout(timerId);
     };
   }, [loadData]);
-
-  useEffect(() => {
-    setCourseRequirements(Object.fromEntries(
-      courses.map((course) => [course.id, course.relations || []]),
-    ));
-  }, [courses]);
 
   function togglePassedCourse(courseId) {
     if (isConfirmed) return;
@@ -1282,8 +1275,8 @@ function App() {
               ) : (
                 <div className="requirements-list">
                   {courses.filter((course) => selectedCourses.includes(course.id)).map((course) => {
-                    const relations = courseRequirements[course.id] || [];
-                    const requirementsLoaded = Object.prototype.hasOwnProperty.call(courseRequirements, course.id);
+                    const relations = course.relations || [];
+                    const requirementsLoaded = Array.isArray(course.relations);
                     const prerequisites = relations.filter((relation) => relation.type === 0 || relation.type === "Prerequisite");
                     const corequisites = relations.filter((relation) => relation.type === 1 || relation.type === "Corequisite");
 

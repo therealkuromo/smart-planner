@@ -83,8 +83,10 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
-using (var scope = app.Services.CreateScope())
+if (app.Environment.IsDevelopment() &&
+    builder.Configuration.GetValue<bool>("DemoData:SeedOnStartup"))
 {
+    using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await DemoDataSeeder.SeedAsync(db);
 }

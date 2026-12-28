@@ -388,6 +388,52 @@ public class ProgramCoursesController : ControllerBase
             });
         }
 
+        if (request.Type == CourseRelationType.Prerequisite)
+        {
+            var prerequisiteEdges = await _db.ProgramCourseRelations
+                .Where(x =>
+                    x.Type == CourseRelationType.Prerequisite &&
+                    x.ProgramCourse.AcademicProgramId == courses[0].AcademicProgramId)
+                .Select(x => new
+                {
+                    x.ProgramCourseId,
+                    x.RelatedProgramCourseId
+                })
+                .ToListAsync();
+
+            var adjacency = prerequisiteEdges
+                .GroupBy(x => x.ProgramCourseId)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Select(edge => edge.RelatedProgramCourseId).ToArray());
+
+            var pending = new Stack<Guid>();
+            var visited = new HashSet<Guid>();
+            pending.Push(request.RelatedProgramCourseId);
+
+            while (pending.Count > 0)
+            {
+                var currentId = pending.Pop();
+
+                if (currentId == id)
+                {
+                    return BadRequest(new
+                    {
+                        Message = "ثبت این پیش‌نیاز باعث ایجاد چرخه در روابط پیش‌نیازها می‌شود."
+                    });
+                }
+
+                if (!visited.Add(currentId) ||
+                    !adjacency.TryGetValue(currentId, out var relatedIds))
+                {
+                    continue;
+                }
+
+                foreach (var relatedId in relatedIds)
+                    pending.Push(relatedId);
+            }
+        }
+
         var relation = new ProgramCourseRelation
         {
             ProgramCourseId = id,

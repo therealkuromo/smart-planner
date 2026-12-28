@@ -70,6 +70,17 @@ public class ProgramCoursesController : ControllerBase
                 x.IsMandatory,
                 x.RecommendedSemester,
                 x.IsActive,
+                Relations = x.Relations.Select(r => new
+                {
+                    r.RelatedProgramCourseId,
+                    r.Type,
+                    RelatedCourse = new
+                    {
+                        r.RelatedProgramCourse.LocalCode,
+                        Title = r.RelatedProgramCourse.CatalogCourse.Title,
+                        r.RelatedProgramCourse.Credits
+                    }
+                }).ToList(),
                 RelationsCount = x.Relations.Count
             })
             .ToListAsync();

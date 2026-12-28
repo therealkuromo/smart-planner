@@ -259,6 +259,16 @@ instructorMap[seed.Code] = instructor;
         var courseByCode = programCourses.ToDictionary(
             x => x.LocalCode);
 
+        var offerings = await db.TermCourseOfferings
+            .Include(x => x.ProgramCourse)
+            .Where(x =>
+                x.AcademicTermId == TermId &&
+                x.ProgramCourse.AcademicProgramId == ProgramId)
+            .ToListAsync();
+
+        var offeringByCode = offerings.ToDictionary(
+            x => x.ProgramCourse.LocalCode);
+
         foreach (var relation in Relations)
         {
             if (!courseByCode.TryGetValue(relation.CourseCode, out var course) ||
@@ -267,25 +277,21 @@ instructorMap[seed.Code] = instructor;
                 continue;
             }
 
-            var courseId = course.Id;
-            var relatedId = relatedCourse.Id;
+            var existingRelation = await db.ProgramCourseRelations
+                .AnyAsync(x =>
+                    x.ProgramCourseId == course.Id &&
+                    x.RelatedProgramCourseId == relatedCourse.Id);
 
-            var existingRelation =
-                await db.ProgramCourseRelations.FirstOrDefaultAsync(x =>
-                    x.ProgramCourseId == courseId &&
-                    x.RelatedProgramCourseId == relatedId);
-
-            if (existingRelation is null)
+            if (!existingRelation)
             {
-                db.ProgramCourseRelations.Add(
-                    new ProgramCourseRelation
-                    {
-                        ProgramCourseId = courseId,
-                        RelatedProgramCourseId = relatedId,
-                        Type = relation.Type
-                    });
+                db.ProgramCourseRelations.Add(new ProgramCourseRelation
+                {
+                    ProgramCourseId = course.Id,
+                    RelatedProgramCourseId = relatedCourse.Id,
+                    Type = relation.Type
+                });
             }
-}
+        }
 
         await db.SaveChangesAsync();
 

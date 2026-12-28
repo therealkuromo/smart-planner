@@ -2736,7 +2736,7 @@ a {
 .course-list-header,
 .course-list-row {
   display: grid;
-  grid-template-columns: 54px minmax(150px, 1.15fr) 70px 110px minmax(250px, 2fr);
+  grid-template-columns: 44px minmax(140px, 1.1fr) 55px 90px minmax(180px, 1.2fr) minmax(230px, 1.5fr);
   align-items: center;
   gap: 14px;
 }
@@ -2762,6 +2762,8 @@ a {
 .course-list-name { font-size: 13px; color: #202b42; }
 .course-list-credits { font-weight: 800; text-align: center; }
 .course-list-code { direction: ltr; text-align: right; color: #667085; font-size: 11px; }
+.course-list-requirements { display: flex; flex-direction: column; gap: 3px; color: #667085; font-size: 11px; line-height: 1.8; }
+.course-list-requirements b { color: #475467; }
 .course-list-meetings { display: flex; flex-wrap: wrap; gap: 6px; color: #667085; line-height: 1.9; }
 .course-list-meeting-group { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px 8px; border-radius: 7px; background: #f5f7fb; }
 .course-list-meeting-group b { color: #475467; }

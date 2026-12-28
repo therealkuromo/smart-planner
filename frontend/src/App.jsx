@@ -84,7 +84,6 @@ function App() {
 
   const [term, setTerm] = useState(null);
   const [courses, setCourses] = useState([]);
-  const [allCourses, setAllCourses] = useState([]);
   const [courseSearch, setCourseSearch] = useState("");
   const [groupsByCourse, setGroupsByCourse] = useState({});
 
@@ -250,10 +249,7 @@ function App() {
       }).filter((course) => course.id && course.offeringId);
       setCourses(currentCourses);
       setAllCourses(programCourses.map((pc) => {
-        const catalog = pc.catalogCourse || pc.catalog || {};
-        return { id: pc.id, code: pc.localCode || pc.code || "", name: pc.catalogTitle || catalog.title || pc.name || pc.title || "درس بدون عنوان", credits: pc.credits ?? 0 };
-      }));
-      const groupResults = await Promise.all(currentCourses.map(async (course) => {
+   Courses.map(async (course) => {
         try {
           const response = await apiGet("/api/term-course-offerings/" + course.offeringId + "/groups");
           const rawGroups = Array.isArray(response) ? response : [];
@@ -429,12 +425,6 @@ function App() {
     setPlanStatus(null);
     setNotice("");
   }
-
-  const passedOptions = useMemo(() => {
-    return allCourses.filter(
-      (course) => !courses.some((current) => current.id === course.id),
-    );
-  }, [allCourses, courses]);
 
   const filteredCourses = useMemo(() => {
     const query = courseSearch.trim().toLocaleLowerCase("fa");

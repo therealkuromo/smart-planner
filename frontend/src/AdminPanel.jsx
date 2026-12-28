@@ -17,6 +17,17 @@ const TABS = [
 const DAYS = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"];
 const DAY_VALUES = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 const TYPES = ["نظری", "عملی", "نظری-عملی"];
+const compareFa = (a, b) => String(a || "").localeCompare(String(b || ""), "fa", { numeric: true, sensitivity: "base" });
+const sortByText = (items, selector) => [...items].sort((a, b) => compareFa(selector(a), selector(b)));
+const sortByGroupNumber = items => [...items].sort((a, b) => Number(a.groupNumber ?? a.number ?? 0) - Number(b.groupNumber ?? b.number ?? 0));
+const sortMeetings = items => [...items].sort((a, b) => {
+  const dayIndex = value => {
+    const named = DAY_VALUES.indexOf(value);
+    return named >= 0 ? named : Number(value);
+  };
+  return dayIndex(a.dayOfWeek) - dayIndex(b.dayOfWeek) || String(a.startTime || "").localeCompare(String(b.startTime || ""));
+});
+
 const EMPTY = {
   term: { code: "", title: "", startDate: "", endDate: "" },
   catalog: { title: "", englishTitle: "", description: "", globalCode: "" },
@@ -133,11 +144,11 @@ export default function AdminPanel() {
   }, []);
   const loadCatalog = useCallback(async () => {
     const data = await api("/api/catalog/courses");
-    setCatalog(Array.isArray(data) ? data : []);
+    setCatalog(sortByText(Array.isArray(data) ? data : [], x => x.title));
   }, []);
   const loadProgramCourses = useCallback(async () => {
     const data = await api("/api/program-courses?academicProgramId=" + PROGRAM_ID);
-    setProgramCourses(Array.isArray(data) ? data : []);
+    setProgramCourses(sortByText(Array.isArray(data) ? data : [], x => x.catalogTitle || x.localCode));
   }, []);
   const loadOfferings = useCallback(async () => {
     if (!activeTermId) return [];
@@ -146,7 +157,7 @@ export default function AdminPanel() {
   }, [activeTermId]);
   const loadInstructors = useCallback(async () => {
     const data = await api("/api/instructors?universityId=" + UNIVERSITY_ID);
-    setInstructors(Array.isArray(data) ? data : []);
+    setInstructors(sortByText(Array.isArray(data) ? data : [], x => x.fullName || [x.firstName, x.lastName].filter(Boolean).join(" ")));
   }, []);
   const loadGroups = useCallback(async () => {
     if (!selectedOfferingId) return [];
@@ -161,7 +172,7 @@ export default function AdminPanel() {
   const loadRelations = useCallback(async () => {
     if (!selectedProgramCourseId) return [];
     const data = await api("/api/program-courses/" + selectedProgramCourseId);
-    return data?.relations || [];
+    return sortByText(data?.relations || [], x => x.relatedCourse?.title || x.relatedCourse?.localCode);
   }, [selectedProgramCourseId]);
 
   const refreshAll = useCallback(async () => {

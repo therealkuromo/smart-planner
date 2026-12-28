@@ -248,8 +248,7 @@ function App() {
         };
       }).filter((course) => course.id && course.offeringId);
       setCourses(currentCourses);
-      setAllCourses(programCourses.map((pc) => {
-   Courses.map(async (course) => {
+      const groupResults = await Promise.all(currentCourses.map(async (course) => {
         try {
           const response = await apiGet("/api/term-course-offerings/" + course.offeringId + "/groups");
           const rawGroups = Array.isArray(response) ? response : [];

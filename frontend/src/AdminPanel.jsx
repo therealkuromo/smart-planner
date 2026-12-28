@@ -421,7 +421,7 @@ export default function AdminPanel() {
                 <Input label="تاریخ شروع" type="date" value={forms.term.startDate} onChange={e => setForm("term", { startDate: e.target.value })} required />
                 <Input label="تاریخ پایان" type="date" value={forms.term.endDate} onChange={e => setForm("term", { endDate: e.target.value })} required />
               </div><FormActions editing={editing?.kind === "term"} onCancel={() => resetForm("term")} busy={busy} /></form>
-              <div className="admin-list"><h3>نیمسال‌های تعریف‌شده</h3>{terms.length ? terms.map(t => <Item key={t.id} title={t.code + " - " + t.title} detail={termStatus(t) + " | " + t.startDate + " تا " + t.endDate} actions={<><Button variant="secondary" onClick={() => editTerm(t)}>ویرایش</Button>{termStatus(t) !== "فعال" && <><Button variant="success" onClick={() => activateTerm(t.id)}>فعال‌سازی</Button><Button variant="danger" onClick={() => deleteTerm(t.id)}>حذف</Button></>}</>} />) : <Empty />}</div>
+              <div className="admin-list"><h3>نیمسال‌های تعریف‌شده</h3>{terms.length ? terms.map(t => <Item key={t.id} title={t.code + " - " + t.title} detail={termStatus(t) + " | " + t.startDate + " تا " + t.endDate} actions={<><Button variant="secondary" onClick={() => editTerm(t)}>ویرایش</Button><>{termStatus(t) !== "فعال" && <Button variant="success" onClick={() => activateTerm(t.id)}>فعال‌سازی</Button>}<Button variant="danger" onClick={() => deleteTerm(t.id)}>حذف</Button></></>} />) : <Empty />}</div>
             </>}
 
             {tab === "catalog" && <>

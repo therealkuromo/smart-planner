@@ -346,20 +346,6 @@ public static class DemoDataSeeder
         var seedByCode = CourseSeeds.ToDictionary(
             x => x.Code);
 
-        foreach (var group in allTermGroups)
-        {
-            var code = codeByOfferingId[
-                group.TermCourseOfferingId!.Value];
-
-            if (!seedByCode.TryGetValue(code, out var seed))
-            {
-                continue;
-            }
-
-            group.InstructorId =
-                instructorMap[seed.InstructorCode].Id;
-        }
-
         foreach (var seed in CourseSeeds)
         {
             if (!offeringByCode.TryGetValue(seed.Code, out var offering))
@@ -387,10 +373,7 @@ public static class DemoDataSeeder
             }
             else
             {
-                group.Capacity = 35;
-                group.InstructorId =
-                    instructorMap[seed.InstructorCode].Id;
-                group.UpdatedAt = DateTime.UtcNow;
+                continue;
             }
 
             ReplaceMeetings(db, group, seed.Meetings);
@@ -423,10 +406,7 @@ public static class DemoDataSeeder
             }
             else
             {
-                group.Capacity = 30;
-                group.InstructorId =
-                    instructorMap[seed.InstructorCode].Id;
-                group.UpdatedAt = DateTime.UtcNow;
+                continue;
             }
 
             ReplaceMeetings(db, group, seed.Meetings);

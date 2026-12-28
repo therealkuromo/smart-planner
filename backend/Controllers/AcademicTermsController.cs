@@ -110,29 +110,14 @@ public class AcademicTermsController : ControllerBase
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
-        var term = await _db.AcademicTerms.FindAsync(id);
-
-        if (term is null)
+        if (!await _db.AcademicTerms.AnyAsync(x => x.Id == id))
             return NotFound(new { Message = "نیمسال موردنظر پیدا نشد." });
 
-        if (term.Status == AcademicTermStatus.Active)
-            return BadRequest(new { Message = "نیمسال فعال قابل حذف نیست." });
-
-        var hasOfferings = await _db.TermCourseOfferings
-            .AnyAsync(x => x.AcademicTermId == id);
-
-        if (hasOfferings)
-            return Conflict(new
-            {
-                Message = "این نیمسال دارای ارائه‌های درسی است؛ ابتدا ارائه‌ها و گروه‌های وابسته را تعیین تکلیف کنید."
-            });
-
-        _db.AcademicTerms.Remove(term);
-        await _db.SaveChangesAsync();
-
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        await SmartPlanner.API.Services.AdminCascadeDelete.DeleteTermAsync(_db, id);
+        await transaction.CommitAsync();
         return NoContent();
     }
-
     [HttpPut("{id:guid}/university/{universityId:guid}")]
 public async Task<IActionResult> AssignUniversity(
     Guid id,

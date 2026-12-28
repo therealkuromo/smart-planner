@@ -165,30 +165,20 @@ public class CatalogCoursesController : ControllerBase
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
-        var course = await _db.CatalogCourses
-            .Include(x => x.Codes)
-            .FirstOrDefaultAsync(x => x.Id == id);
-
-        if (course is null)
+        if (!await _db.CatalogCourses.AnyAsync(x => x.Id == id))
             return NotFound(new { Message = "درس در بانک جهانی پیدا نشد." });
 
-        var used = await _db.ProgramCourses
-            .AnyAsync(x => x.CatalogCourseId == id);
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        var programCourseIds = await _db.ProgramCourses
+            .Where(x => x.CatalogCourseId == id)
+            .Select(x => x.Id).ToListAsync();
 
-        if (used)
-        {
-            return Conflict(new
-            {
-                Message = "این درس در برنامه آموزشی حداقل یک رشته استفاده شده است. ابتدا وابستگی‌های برنامه آموزشی را حذف کنید."
-            });
-        }
+        foreach (var programCourseId in programCourseIds)
+            await SmartPlanner.API.Services.AdminCascadeDelete.DeleteProgramCourseAsync(_db, programCourseId);
 
-        _db.CatalogCourses.Remove(course);
-        await _db.SaveChangesAsync();
-
+        await _db.CourseCodes.Where(x => x.CatalogCourseId == id).ExecuteDeleteAsync();
+        await _db.CatalogCourses.Where(x => x.Id == id).ExecuteDeleteAsync();
+        await transaction.CommitAsync();
         return NoContent();
     }
-
-    private static string? Normalize(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

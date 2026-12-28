@@ -218,7 +218,7 @@ export default function AdminPanel() {
   }, "نیمسال فعال به‌روزرسانی شد.");
   const deleteTerm = id => {
     const item = terms.find(x => x.id === id);
-    if (!item || !window.confirm("نیمسال «" + item.title + "» حذف شود؟ در صورت وجود ارائه وابسته، حذف انجام نمی‌شود.")) return;
+    if (!item || !window.confirm("نیمسال «" + item.title + "» و تمام ارائه‌ها، گروه‌ها، جلسات و برنامه‌های انتخاب واحد وابسته حذف شوند؟ این عملیات برگشت‌پذیر نیست.")) return;
     run(async () => {
       await api("/api/academic-terms/" + id, { method: "DELETE" });
       if (editing?.kind === "term" && editing.id === id) resetForm("term");
@@ -240,7 +240,7 @@ export default function AdminPanel() {
     setForms(x => ({ ...x, catalog: { title: item.title || "", englishTitle: item.englishTitle || "", description: item.description || "", globalCode: "" } }));
   };
   const deleteCatalog = item => {
-    if (!window.confirm("درس «" + item.title + "» از بانک مرکزی حذف شود؟ اگر در برنامه‌ای استفاده شده باشد، حذف رد می‌شود.")) return;
+    if (!window.confirm("درس «" + item.title + "» از بانک مرکزی و تمام وابستگی‌های آن شامل دروس رشته، روابط، ارائه‌ها، گروه‌ها، جلسات و انتخاب‌واحدهای مرتبط حذف شوند؟ این عملیات برگشت‌پذیر نیست.")) return;
     run(async () => {
       await api("/api/catalog/courses/" + item.id, { method: "DELETE" });
       if (editing?.kind === "catalog" && editing.id === item.id) resetForm("catalog");
@@ -267,7 +267,7 @@ export default function AdminPanel() {
     await loadProgramCourses();
   }, item.isActive ? "درس رشته غیرفعال شد." : "درس رشته فعال شد.");
   const deleteProgramCourse = item => {
-    if (!window.confirm("درس «" + item.localCode + " - " + item.catalogTitle + "» از برنامه رشته حذف شود؟ اگر ارائه یا رابطه آموزشی داشته باشد، حذف رد می‌شود.")) return;
+    if (!window.confirm("درس «" + item.localCode + " - " + item.catalogTitle + "» و تمام روابط، ارائه‌ها، گروه‌ها، جلسات و انتخاب‌واحدهای مرتبط حذف شوند؟ این عملیات برگشت‌پذیر نیست.")) return;
     run(async () => {
       await api("/api/program-courses/" + item.id, { method: "DELETE" });
       if (selectedProgramCourseId === item.id) {
@@ -292,7 +292,7 @@ export default function AdminPanel() {
     setOfferings(await loadOfferings());
   }, item.isActive ? "ارائه غیرفعال شد." : "ارائه فعال شد.");
   const deleteOffering = item => {
-    if (!window.confirm("ارائه «" + item.localCode + " - " + item.courseTitle + "» از این نیمسال حذف شود؟ ارائه دارای گروه قابل حذف نیست.")) return;
+    if (!window.confirm("ارائه «" + item.localCode + " - " + item.courseTitle + "» و تمام گروه‌ها، جلسات و انتخاب‌واحدهای وابسته حذف شوند؟ این عملیات برگشت‌پذیر نیست.")) return;
     run(async () => {
       await api("/api/term-course-offerings/" + item.id, { method: "DELETE" });
       if (selectedOfferingId === item.id) {
@@ -319,7 +319,7 @@ export default function AdminPanel() {
     setForms(x => ({ ...x, instructor: { firstName: item.firstName || "", lastName: item.lastName || "", personnelCode: item.personnelCode || "", phoneNumber: item.phoneNumber || "" } }));
   };
   const deleteInstructor = item => {
-    if (!window.confirm("استاد «" + (item.fullName || item.firstName + " " + item.lastName) + "» حذف شود؟ اگر در گروهی استفاده شده باشد، حذف انجام نمی‌شود.")) return;
+    if (!window.confirm("استاد «" + (item.fullName || item.firstName + " " + item.lastName) + "» حذف شود؟ استاد از گروه‌های قبلی جدا خواهد شد.")) return;
     run(async () => {
       await api("/api/instructors/" + item.id, { method: "DELETE" });
       if (editing?.kind === "instructor" && editing.id === item.id) resetForm("instructor");
@@ -343,7 +343,7 @@ export default function AdminPanel() {
     setForms(x => ({ ...x, group: { groupNumber: item.groupNumber, capacity: item.capacity, instructorId: item.instructorId || "" } }));
   };
   const deleteGroup = id => {
-    if (!window.confirm("گروه و جلسات وابسته به آن حذف شوند؟")) return;
+    if (!window.confirm("گروه و تمام جلسات و انتخاب‌واحدهای وابسته به آن حذف شوند؟ این عملیات برگشت‌پذیر نیست.")) return;
     run(async () => {
       await api("/api/term-course-offering-groups/" + id, { method: "DELETE" });
       if (selectedGroupId === id) setSelectedGroupId("");
@@ -366,10 +366,13 @@ export default function AdminPanel() {
     setEditing({ kind: "meeting", id: item.id });
     setForms(x => ({ ...x, meeting: { dayOfWeek: DAY_VALUES.indexOf(item.dayOfWeek), startTime: String(item.startTime).slice(0, 5), endTime: String(item.endTime).slice(0, 5) } }));
   };
-  const deleteMeeting = id => run(async () => {
+  const deleteMeeting = id => {
+    if (!window.confirm("این جلسه کلاسی حذف شود؟")) return;
+    return run(async () => {
     await api("/api/term-course-offerings/" + selectedOfferingId + "/groups/" + selectedGroupId + "/meetings/" + id, { method: "DELETE" });
     setMeetings(await loadMeetings());
-  }, "جلسه حذف شد.");
+    }, "جلسه حذف شد.");
+  };
 
   const saveRelation = async e => {
     e.preventDefault();
@@ -379,10 +382,13 @@ export default function AdminPanel() {
       setForm("relation", { relatedProgramCourseId: "", type: 0 }); setRelations(await loadRelations());
     }, "رابطه آموزشی ثبت شد.");
   };
-  const deleteRelation = id => run(async () => {
+  const deleteRelation = id => {
+    if (!window.confirm("این رابطه پیش‌نیاز/هم‌نیاز حذف شود؟")) return;
+    return run(async () => {
     await api("/api/program-courses/" + selectedProgramCourseId + "/relations/" + id, { method: "DELETE" });
     setRelations(await loadRelations());
-  }, "رابطه آموزشی حذف شد.");
+    }, "رابطه آموزشی حذف شد.");
+  };
 
   const termStatus = term => term.status === 1 || term.status === "Active" ? "فعال" : term.status === 2 || term.status === "Archived" ? "بایگانی‌شده" : "پیش‌نویس";
 

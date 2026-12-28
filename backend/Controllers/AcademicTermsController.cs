@@ -118,6 +118,15 @@ public class AcademicTermsController : ControllerBase
         if (term.Status == AcademicTermStatus.Active)
             return BadRequest(new { Message = "نیمسال فعال قابل حذف نیست." });
 
+        var hasOfferings = await _db.TermCourseOfferings
+            .AnyAsync(x => x.AcademicTermId == id);
+
+        if (hasOfferings)
+            return Conflict(new
+            {
+                Message = "این نیمسال دارای ارائه‌های درسی است؛ ابتدا ارائه‌ها و گروه‌های وابسته را تعیین تکلیف کنید."
+            });
+
         _db.AcademicTerms.Remove(term);
         await _db.SaveChangesAsync();
 

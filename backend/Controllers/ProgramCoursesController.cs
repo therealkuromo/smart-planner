@@ -78,6 +78,7 @@ public class ProgramCoursesController : ControllerBase
     }
 
     // GET: api/program-courses/{id}
+    [AllowAnonymous]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)
     {

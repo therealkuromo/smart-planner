@@ -138,7 +138,7 @@ export default function AdminPanel() {
 
   const loadTerms = useCallback(async () => {
     const data = await api("/api/academic-terms");
-    const list = Array.isArray(data) ? data : [];
+    const list = sortByText(Array.isArray(data) ? data : [], x => x.title || x.code);
     setTerms(list);
     setActiveTermId(current => current && list.some(x => x.id === current) ? current : (list.find(x => x.status === 1 || x.status === "Active")?.id || list[0]?.id || ""));
   }, []);
@@ -153,7 +153,7 @@ export default function AdminPanel() {
   const loadOfferings = useCallback(async () => {
     if (!activeTermId) return [];
     const data = await api("/api/term-course-offerings?academicTermId=" + activeTermId + "&academicProgramId=" + PROGRAM_ID);
-    return Array.isArray(data) ? data : [];
+    return sortByText(Array.isArray(data) ? data : [], x => x.courseTitle || x.catalogTitle || x.localCode);
   }, [activeTermId]);
   const loadInstructors = useCallback(async () => {
     const data = await api("/api/instructors?universityId=" + UNIVERSITY_ID);
@@ -162,12 +162,12 @@ export default function AdminPanel() {
   const loadGroups = useCallback(async () => {
     if (!selectedOfferingId) return [];
     const data = await api("/api/term-course-offerings/" + selectedOfferingId + "/groups");
-    return Array.isArray(data) ? data : [];
+    return sortByGroupNumber(Array.isArray(data) ? data : []);
   }, [selectedOfferingId]);
   const loadMeetings = useCallback(async () => {
     if (!selectedOfferingId || !selectedGroupId) return [];
     const data = await api("/api/term-course-offerings/" + selectedOfferingId + "/groups/" + selectedGroupId + "/meetings");
-    return Array.isArray(data) ? data : [];
+    return sortMeetings(Array.isArray(data) ? data : []);
   }, [selectedOfferingId, selectedGroupId]);
   const loadRelations = useCallback(async () => {
     if (!selectedProgramCourseId) return [];

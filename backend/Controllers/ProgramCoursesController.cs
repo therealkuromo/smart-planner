@@ -70,8 +70,7 @@ public class ProgramCoursesController : ControllerBase
                 x.Type,
                 x.IsMandatory,
                 x.RecommendedSemester,
-                x.IsActive,
-                IsActive = x.IsActive
+                x.IsActive
             })
             .ToListAsync();
 

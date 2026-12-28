@@ -359,7 +359,9 @@ public class ProgramCoursesController : ControllerBase
         var relation = await _db.ProgramCourseRelations
             .FirstOrDefaultAsync(x =>
                 x.Id == relationId &&
-                x.ProgramCourseId == id);
+                (x.ProgramCourseId == id ||
+                 (x.RelatedProgramCourseId == id &&
+                  x.Type == CourseRelationType.Corequisite)));
 
         if (relation is null)
             return NotFound(new

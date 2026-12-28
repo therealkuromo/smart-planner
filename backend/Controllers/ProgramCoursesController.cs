@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using SmartPlanner.API.Data;
 using SmartPlanner.API.DTOs;
 using SmartPlanner.API.Models;
+using SmartPlanner.API.Models.Enums;
 
 namespace SmartPlanner.API.Controllers;
 
@@ -72,7 +73,7 @@ public class ProgramCoursesController : ControllerBase
                 x.IsActive,
                 Relations = x.Relations.Select(r => new
                 {
-                    r.RelatedProgramCourseId,
+                    RelatedProgramCourseId = r.RelatedProgramCourseId,
                     r.Type,
                     RelatedCourse = new
                     {
@@ -80,7 +81,20 @@ public class ProgramCoursesController : ControllerBase
                         Title = r.RelatedProgramCourse.CatalogCourse.Title,
                         r.RelatedProgramCourse.Credits
                     }
-                }).ToList(),
+                }).Concat(_db.ProgramCourseRelations
+                    .Where(r => r.RelatedProgramCourseId == x.Id &&
+                                r.Type == CourseRelationType.Corequisite)
+                    .Select(r => new
+                    {
+                        RelatedProgramCourseId = r.ProgramCourseId,
+                        r.Type,
+                        RelatedCourse = new
+                        {
+                            r.ProgramCourse.LocalCode,
+                            Title = r.ProgramCourse.CatalogCourse.Title,
+                            r.ProgramCourse.Credits
+                        }
+                    })).ToList(),
                 RelationsCount = x.Relations.Count
             })
             .ToListAsync();
@@ -127,16 +141,30 @@ public class ProgramCoursesController : ControllerBase
                     r.ProgramCourseId,
                     r.RelatedProgramCourseId,
                     r.Type,
-
                     RelatedCourse = new
                     {
                         r.RelatedProgramCourse.LocalCode,
                         Title = r.RelatedProgramCourse.CatalogCourse.Title,
                         r.RelatedProgramCourse.Credits
                     },
-
                     r.CreatedAt
-                }).ToList()
+                }).Concat(_db.ProgramCourseRelations
+                    .Where(r => r.RelatedProgramCourseId == x.Id &&
+                                r.Type == CourseRelationType.Corequisite)
+                    .Select(r => new
+                    {
+                        r.Id,
+                        r.ProgramCourseId,
+                        RelatedProgramCourseId = r.ProgramCourseId,
+                        r.Type,
+                        RelatedCourse = new
+                        {
+                            r.ProgramCourse.LocalCode,
+                            Title = r.ProgramCourse.CatalogCourse.Title,
+                            r.ProgramCourse.Credits
+                        },
+                        r.CreatedAt
+                    })).ToList()
             })
             .FirstOrDefaultAsync();
 

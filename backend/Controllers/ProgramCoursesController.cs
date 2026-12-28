@@ -307,12 +307,14 @@ public class ProgramCoursesController : ControllerBase
         }
 
         if (await _db.ProgramCourseRelations.AnyAsync(x =>
-            x.ProgramCourseId == id &&
-            x.RelatedProgramCourseId == request.RelatedProgramCourseId))
+            (x.ProgramCourseId == id &&
+             x.RelatedProgramCourseId == request.RelatedProgramCourseId) ||
+            (x.ProgramCourseId == request.RelatedProgramCourseId &&
+             x.RelatedProgramCourseId == id)))
         {
             return Conflict(new
             {
-                Message = "این رابطه قبلاً ثبت شده است."
+                Message = "بین این دو درس قبلاً رابطه‌ای در همین یا جهت معکوس ثبت شده است."
             });
         }
 

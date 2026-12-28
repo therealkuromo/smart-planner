@@ -37,22 +37,6 @@ public static class DemoDataSeeder
         string RelatedCode,
         CourseRelationType Type);
 
-    // Only these 15 courses are offered in the demonstration term.
-    private static readonly string[] ActiveCourseCodes =
-    {
-        "127003", "127005", "127009", "127012", "127015",
-        "442012", "462004",
-        "CE101", "CE102", "CE103", "CE104",
-        "CE105", "CE106", "CE107", "CE108"
-    };
-
-    // Duplicate program-course records are deactivated, never deleted.
-    private static readonly string[] DuplicateCourseCodes =
-    {
-        "SCI-102", "SCI-106", "127013", "CSE-106", "GEN-102",
-        "GEN-109", "CSE-111", "CSE-125", "CSE-107"
-    };
-
     private static readonly InstructorSeed[] InstructorSeeds =
     {
         new("DEMO-001", "محمد", "رضایی"),
@@ -219,6 +203,26 @@ public static class DemoDataSeeder
                 "دانشگاه رشته و نیمسال با دانشگاه آزمایشی یکسان نیست.");
         }
 
+        var hasDemoInstructors = await db.Instructors.AnyAsync(x =>
+            x.UniversityId == UniversityId &&
+            InstructorSeeds.Select(seed => seed.Code).Contains(x.PersonnelCode!));
+
+        var hasTermGroups = await db.CourseGroups.AnyAsync(x =>
+            x.TermCourseOfferingId.HasValue &&
+            db.TermCourseOfferings.Any(offering =>
+                offering.Id == x.TermCourseOfferingId.Value &&
+                offering.AcademicTermId == TermId &&
+                offering.ProgramCourse.AcademicProgramId == ProgramId));
+
+        var hasProgramRelations = await db.ProgramCourseRelations.AnyAsync(x =>
+            x.ProgramCourse.AcademicProgramId == ProgramId);
+
+        if (hasDemoInstructors || hasTermGroups || hasProgramRelations)
+        {
+            Console.WriteLine("Demo seeding skipped: existing program data was detected.");
+            return;
+        }
+
         await using var transaction =
             await db.Database.BeginTransactionAsync();
 
@@ -242,13 +246,7 @@ public static class DemoDataSeeder
 
                 db.Instructors.Add(instructor);
             }
-            else
-            {
-                instructor.FirstName = seed.FirstName;
-                instructor.LastName = $"{seed.LastName} (آزمایشی)";
-            }
-
-            instructorMap[seed.Code] = instructor;
+instructorMap[seed.Code] = instructor;
         }
 
         await db.SaveChangesAsync();
@@ -260,38 +258,6 @@ public static class DemoDataSeeder
 
         var courseByCode = programCourses.ToDictionary(
             x => x.LocalCode);
-
-        foreach (var code in DuplicateCourseCodes)
-        {
-            if (courseByCode.TryGetValue(code, out var duplicate))
-            {
-                duplicate.IsActive = false;
-            }
-        }
-
-        foreach (var code in ActiveCourseCodes)
-        {
-            if (courseByCode.TryGetValue(code, out var course))
-            {
-                course.IsActive = true;
-            }
-        }
-
-        var offerings = await db.TermCourseOfferings
-            .Include(x => x.ProgramCourse)
-            .Where(x =>
-                x.AcademicTermId == TermId &&
-                x.ProgramCourse.AcademicProgramId == ProgramId)
-            .ToListAsync();
-
-        var offeringByCode = offerings.ToDictionary(
-            x => x.ProgramCourse.LocalCode);
-
-        foreach (var offering in offerings)
-        {
-            offering.IsActive = ActiveCourseCodes.Contains(
-                offering.ProgramCourse.LocalCode);
-        }
 
         foreach (var relation in Relations)
         {
@@ -319,11 +285,7 @@ public static class DemoDataSeeder
                         Type = relation.Type
                     });
             }
-            else
-            {
-                existingRelation.Type = relation.Type;
-            }
-        }
+}
 
         await db.SaveChangesAsync();
 

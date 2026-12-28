@@ -1288,6 +1288,7 @@ function App() {
                 <div className="requirements-list">
                   {courses.filter((course) => selectedCourses.includes(course.id)).map((course) => {
                     const relations = courseRequirements[course.id] || [];
+                    const requirementsLoaded = Object.prototype.hasOwnProperty.call(courseRequirements, course.id);
                     const prerequisites = relations.filter((relation) => relation.type === 0 || relation.type === "Prerequisite");
                     const corequisites = relations.filter((relation) => relation.type === 1 || relation.type === "Corequisite");
 
@@ -1297,7 +1298,9 @@ function App() {
                           <strong>{course.name}</strong>
                           <span>{course.code}</span>
                         </div>
-                        {relations.length === 0 ? (
+                        {!requirementsLoaded ? (
+                          <p className="requirements-empty">در حال دریافت روابط آموزشی...</p>
+                        ) : relations.length === 0 ? (
                           <p className="requirements-empty">برای این درس پیش‌نیاز یا هم‌نیازی ثبت نشده است.</p>
                         ) : (
                           <div className="requirements-groups">

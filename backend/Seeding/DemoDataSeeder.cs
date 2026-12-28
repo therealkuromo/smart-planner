@@ -339,13 +339,6 @@ public static class DemoDataSeeder
                     x.TermCourseOfferingId.Value))
             .ToListAsync();
 
-        var codeByOfferingId = offerings.ToDictionary(
-            x => x.Id,
-            x => x.ProgramCourse.LocalCode);
-
-        var seedByCode = CourseSeeds.ToDictionary(
-            x => x.Code);
-
         foreach (var seed in CourseSeeds)
         {
             if (!offeringByCode.TryGetValue(seed.Code, out var offering))

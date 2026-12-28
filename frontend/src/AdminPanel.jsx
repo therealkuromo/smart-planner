@@ -216,6 +216,15 @@ export default function AdminPanel() {
     await api("/api/academic-terms/" + id + "/activate", { method: "POST" });
     await loadTerms();
   }, "نیمسال فعال به‌روزرسانی شد.");
+  const deleteTerm = id => {
+    const item = terms.find(x => x.id === id);
+    if (!item || !window.confirm("نیمسال «" + item.title + "» حذف شود؟ در صورت وجود ارائه وابسته، حذف انجام نمی‌شود.")) return;
+    run(async () => {
+      await api("/api/academic-terms/" + id, { method: "DELETE" });
+      if (editing?.kind === "term" && editing.id === id) resetForm("term");
+      await loadTerms();
+    }, "نیمسال حذف شد.");
+  };
 
   const saveCatalog = async e => {
     e.preventDefault();
@@ -229,6 +238,14 @@ export default function AdminPanel() {
   const editCatalog = item => {
     setEditing({ kind: "catalog", id: item.id });
     setForms(x => ({ ...x, catalog: { title: item.title || "", englishTitle: item.englishTitle || "", description: item.description || "", globalCode: "" } }));
+  };
+  const deleteCatalog = item => {
+    if (!window.confirm("درس «" + item.title + "» از بانک مرکزی حذف شود؟ اگر در برنامه‌ای استفاده شده باشد، حذف رد می‌شود.")) return;
+    run(async () => {
+      await api("/api/catalog/courses/" + item.id, { method: "DELETE" });
+      if (editing?.kind === "catalog" && editing.id === item.id) resetForm("catalog");
+      await loadCatalog();
+    }, "درس از بانک مرکزی حذف شد.");
   };
 
   const saveProgramCourse = async e => {
@@ -249,6 +266,18 @@ export default function AdminPanel() {
     await api("/api/program-courses/" + item.id, { method: "PUT", body: JSON.stringify({ localCode: item.localCode, credits: item.credits, type: item.type, isMandatory: item.isMandatory, recommendedSemester: item.recommendedSemester, isActive: !item.isActive }) });
     await loadProgramCourses();
   }, item.isActive ? "درس رشته غیرفعال شد." : "درس رشته فعال شد.");
+  const deleteProgramCourse = item => {
+    if (!window.confirm("درس «" + item.localCode + " - " + item.catalogTitle + "» از برنامه رشته حذف شود؟ اگر ارائه یا رابطه آموزشی داشته باشد، حذف رد می‌شود.")) return;
+    run(async () => {
+      await api("/api/program-courses/" + item.id, { method: "DELETE" });
+      if (selectedProgramCourseId === item.id) {
+        setSelectedProgramCourseId("");
+        setRelations([]);
+      }
+      if (editing?.kind === "program" && editing.id === item.id) resetForm("program");
+      await loadProgramCourses();
+    }, "درس از برنامه رشته حذف شد.");
+  };
 
   const saveOffering = async e => {
     e.preventDefault();
@@ -262,6 +291,19 @@ export default function AdminPanel() {
     await api("/api/term-course-offerings/" + item.id + "/status?isActive=" + (!item.isActive), { method: "PATCH" });
     setOfferings(await loadOfferings());
   }, item.isActive ? "ارائه غیرفعال شد." : "ارائه فعال شد.");
+  const deleteOffering = item => {
+    if (!window.confirm("ارائه «" + item.localCode + " - " + item.courseTitle + "» از این نیمسال حذف شود؟ ارائه دارای گروه قابل حذف نیست.")) return;
+    run(async () => {
+      await api("/api/term-course-offerings/" + item.id, { method: "DELETE" });
+      if (selectedOfferingId === item.id) {
+        setSelectedOfferingId("");
+        setSelectedGroupId("");
+        setGroups([]);
+        setMeetings([]);
+      }
+      await loadOfferings().then(setOfferings);
+    }, "ارائه ترمی حذف شد.");
+  };
 
   const saveInstructor = async e => {
     e.preventDefault();
@@ -275,6 +317,14 @@ export default function AdminPanel() {
   const editInstructor = item => {
     setEditing({ kind: "instructor", id: item.id });
     setForms(x => ({ ...x, instructor: { firstName: item.firstName || "", lastName: item.lastName || "", personnelCode: item.personnelCode || "", phoneNumber: item.phoneNumber || "" } }));
+  };
+  const deleteInstructor = item => {
+    if (!window.confirm("استاد «" + (item.fullName || item.firstName + " " + item.lastName) + "» حذف شود؟ اگر در گروهی استفاده شده باشد، حذف انجام نمی‌شود.")) return;
+    run(async () => {
+      await api("/api/instructors/" + item.id, { method: "DELETE" });
+      if (editing?.kind === "instructor" && editing.id === item.id) resetForm("instructor");
+      await loadInstructors();
+    }, "استاد حذف شد.");
   };
 
   const saveGroup = async e => {
@@ -365,7 +415,7 @@ export default function AdminPanel() {
                 <Input label="تاریخ شروع" type="date" value={forms.term.startDate} onChange={e => setForm("term", { startDate: e.target.value })} required />
                 <Input label="تاریخ پایان" type="date" value={forms.term.endDate} onChange={e => setForm("term", { endDate: e.target.value })} required />
               </div><FormActions editing={editing?.kind === "term"} onCancel={() => resetForm("term")} busy={busy} /></form>
-              <div className="admin-list"><h3>نیمسال‌های تعریف‌شده</h3>{terms.length ? terms.map(t => <Item key={t.id} title={t.code + " - " + t.title} detail={termStatus(t) + " | " + t.startDate + " تا " + t.endDate} actions={<><Button variant="secondary" onClick={() => editTerm(t)}>ویرایش</Button>{termStatus(t) !== "فعال" && <Button variant="success" onClick={() => activateTerm(t.id)}>فعال‌سازی</Button>}</>} />) : <Empty />}</div>
+              <div className="admin-list"><h3>نیمسال‌های تعریف‌شده</h3>{terms.length ? terms.map(t => <Item key={t.id} title={t.code + " - " + t.title} detail={termStatus(t) + " | " + t.startDate + " تا " + t.endDate} actions={<><Button variant="secondary" onClick={() => editTerm(t)}>ویرایش</Button>{termStatus(t) !== "فعال" && <><Button variant="success" onClick={() => activateTerm(t.id)}>فعال‌سازی</Button><Button variant="danger" onClick={() => deleteTerm(t.id)}>حذف</Button></>}</>} />) : <Empty />}</div>
             </>}
 
             {tab === "catalog" && <>
@@ -375,7 +425,7 @@ export default function AdminPanel() {
                 {editing?.kind !== "catalog" && <Input label="کد جهانی (اختیاری)" value={forms.catalog.globalCode} onChange={e => setForm("catalog", { globalCode: e.target.value })} />}
                 <Input label="توضیحات" value={forms.catalog.description} onChange={e => setForm("catalog", { description: e.target.value })} />
               </div><FormActions editing={editing?.kind === "catalog"} onCancel={() => resetForm("catalog")} busy={busy} /></form>
-              <div className="admin-list"><div className="admin-inline-control"><h3>فهرست دروس</h3><input className="admin-input" placeholder="جست‌وجو با عنوان یا کد..." value={search} onChange={e => setSearch(e.target.value)} /></div>{filteredCatalog.length ? filteredCatalog.map(c => <Item key={c.id} title={c.title} detail={(c.englishTitle || "بدون عنوان انگلیسی") + " | " + ((c.codes || []).map(x => x.code).join("، ") || "بدون کد جهانی")} actions={<Button variant="secondary" onClick={() => editCatalog(c)}>ویرایش</Button>} />) : <Empty />}</div>
+              <div className="admin-list"><div className="admin-inline-control"><h3>فهرست دروس</h3><input className="admin-input" placeholder="جست‌وجو با عنوان یا کد..." value={search} onChange={e => setSearch(e.target.value)} /></div>{filteredCatalog.length ? filteredCatalog.map(c => <Item key={c.id} title={c.title} detail={(c.englishTitle || "بدون عنوان انگلیسی") + " | " + ((c.codes || []).map(x => x.code).join("، ") || "بدون کد جهانی")} actions={<><Button variant="secondary" onClick={() => editCatalog(c)}>ویرایش</Button><Button variant="danger" onClick={() => deleteCatalog(c)}>حذف</Button></>} />) : <Empty />}</div>
             </>}
 
             {tab === "program" && <>
@@ -387,12 +437,12 @@ export default function AdminPanel() {
                 <Select label="وضعیت درس" value={forms.program.isMandatory ? "true" : "false"} onChange={e => setForm("program", { isMandatory: e.target.value === "true" })}><option value="true">اجباری</option><option value="false">اختیاری</option></Select>
                 <Input label="ترم پیشنهادی (اختیاری)" type="number" min="1" max="20" value={forms.program.recommendedSemester} onChange={e => setForm("program", { recommendedSemester: e.target.value })} />
               </div><FormActions editing={editing?.kind === "program"} onCancel={() => resetForm("program")} busy={busy} /></form>
-              <div className="admin-list"><div className="admin-inline-control"><h3>دروس برنامه آموزشی</h3><input className="admin-input" placeholder="جست‌وجوی کد یا عنوان..." value={search} onChange={e => setSearch(e.target.value)} /></div>{filteredProgramCourses.length ? filteredProgramCourses.map(c => <Item key={c.id} title={c.localCode + " - " + c.catalogTitle} detail={c.credits + " واحد | " + TYPES[c.type] + " | " + (c.isMandatory ? "اجباری" : "اختیاری") + " | " + (c.isActive ? "فعال" : "غیرفعال")} actions={<><Button variant="secondary" onClick={() => editProgramCourse(c)}>ویرایش</Button><Button variant={c.isActive ? "danger" : "success"} onClick={() => toggleProgramCourse(c)}>{c.isActive ? "غیرفعال‌سازی" : "فعال‌سازی"}</Button></>} />) : <Empty />}</div>
+              <div className="admin-list"><div className="admin-inline-control"><h3>دروس برنامه آموزشی</h3><input className="admin-input" placeholder="جست‌وجوی کد یا عنوان..." value={search} onChange={e => setSearch(e.target.value)} /></div>{filteredProgramCourses.length ? filteredProgramCourses.map(c => <Item key={c.id} title={c.localCode + " - " + c.catalogTitle} detail={c.credits + " واحد | " + TYPES[c.type] + " | " + (c.isMandatory ? "اجباری" : "اختیاری") + " | " + (c.isActive ? "فعال" : "غیرفعال")} actions={<><Button variant="secondary" onClick={() => editProgramCourse(c)}>ویرایش</Button><Button variant={c.isActive ? "danger" : "success"} onClick={() => toggleProgramCourse(c)}>{c.isActive ? "غیرفعال‌سازی" : "فعال‌سازی"}</Button><Button variant="danger" onClick={() => deleteProgramCourse(c)}>حذف</Button></>} />) : <Empty />}</div>
             </>}
 
             {tab === "offerings" && <>
               <form className="admin-form" onSubmit={saveOffering}><h3>ارائه درس در نیمسال انتخاب‌شده</h3><div className="admin-form-grid"><Select label="درس برنامه آموزشی" value={forms.offering.programCourseId} onChange={e => setForm("offering", { programCourseId: e.target.value })} required><option value="">انتخاب درس</option>{programCourses.filter(c => c.isActive && !offerings.some(o => o.programCourseId === c.id)).map(c => <option key={c.id} value={c.id}>{c.localCode} - {c.catalogTitle}</option>)}</Select></div><FormActions editing={false} busy={busy} /></form>
-              <div className="admin-list"><h3>دروس ارائه‌شده در {activeTerm?.title || "نیمسال انتخابی"}</h3>{offerings.length ? offerings.map(o => <Item key={o.id} title={o.localCode + " - " + o.courseTitle} detail={o.credits + " واحد | " + o.groupsCount + " گروه | " + (o.isActive ? "فعال" : "غیرفعال")} actions={<><Button variant="secondary" onClick={() => { setSelectedOfferingId(o.id); setTab("groups"); }}>مدیریت گروه‌ها</Button><Button variant={o.isActive ? "danger" : "success"} onClick={() => toggleOffering(o)}>{o.isActive ? "غیرفعال‌سازی" : "فعال‌سازی"}</Button></>} />) : <Empty>برای این نیمسال هنوز ارائه‌ای ثبت نشده است.</Empty>}</div>
+              <div className="admin-list"><h3>دروس ارائه‌شده در {activeTerm?.title || "نیمسال انتخابی"}</h3>{offerings.length ? offerings.map(o => <Item key={o.id} title={o.localCode + " - " + o.courseTitle} detail={o.credits + " واحد | " + o.groupsCount + " گروه | " + (o.isActive ? "فعال" : "غیرفعال")} actions={<><Button variant="secondary" onClick={() => { setSelectedOfferingId(o.id); setTab("groups"); }}>مدیریت گروه‌ها</Button><Button variant={o.isActive ? "danger" : "success"} onClick={() => toggleOffering(o)}>{o.isActive ? "غیرفعال‌سازی" : "فعال‌سازی"}</Button><Button variant="danger" onClick={() => deleteOffering(o)}>حذف</Button></>} />) : <Empty>برای این نیمسال هنوز ارائه‌ای ثبت نشده است.</Empty>}</div>
             </>}
 
             {tab === "groups" && <>
@@ -419,7 +469,7 @@ export default function AdminPanel() {
                 <Input label="کد پرسنلی" value={forms.instructor.personnelCode} onChange={e => setForm("instructor", { personnelCode: e.target.value })} />
                 <Input label="شماره تماس" value={forms.instructor.phoneNumber} onChange={e => setForm("instructor", { phoneNumber: e.target.value })} />
               </div><FormActions editing={editing?.kind === "instructor"} onCancel={() => resetForm("instructor")} busy={busy} /></form>
-              <div className="admin-list"><h3>فهرست استادان</h3>{instructors.length ? instructors.map(i => <Item key={i.id} title={i.fullName || (i.firstName + " " + i.lastName)} detail={"کد پرسنلی: " + (i.personnelCode || "ثبت نشده") + " | " + (i.phoneNumber || "بدون شماره تماس")} actions={<Button variant="secondary" onClick={() => editInstructor(i)}>ویرایش</Button>} />) : <Empty />}</div>
+              <div className="admin-list"><h3>فهرست استادان</h3>{instructors.length ? instructors.map(i => <Item key={i.id} title={i.fullName || (i.firstName + " " + i.lastName)} detail={"کد پرسنلی: " + (i.personnelCode || "ثبت نشده") + " | " + (i.phoneNumber || "بدون شماره تماس")} actions={<><Button variant="secondary" onClick={() => editInstructor(i)}>ویرایش</Button><Button variant="danger" onClick={() => deleteInstructor(i)}>حذف</Button></>} />) : <Empty />}</div>
             </>}
 
             {tab === "relations" && <>

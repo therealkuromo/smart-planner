@@ -2806,3 +2806,9 @@ a {
   .requirement-status { display: none; }
   .toast-stack { left: 12px; bottom: 12px; width: calc(100vw - 24px); }
 }
+
+
+.export-color-4 { background: #fdf2f8; border-right-color: #ec4899; }
+.export-color-4 strong { color: #9d174d; }
+.export-color-5 { background: #ecfeff; border-right-color: #06b6d4; }
+.export-color-5 strong { color: #155e75; }

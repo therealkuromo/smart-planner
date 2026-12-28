@@ -181,4 +181,10 @@ public class CatalogCoursesController : ControllerBase
         await transaction.CommitAsync();
         return NoContent();
     }
+
+    private static string? Normalize(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
 }

@@ -1067,8 +1067,8 @@ function App() {
                           const corequisites = relations.filter((relation) => relation.type === 1 || relation.type === "Corequisite");
                           return relations.length ? (
                             <>
-                              {prerequisites.length > 0 && <span><b>پیش‌نیاز:</b> {prerequisites.map((item) => item.code || item.name).join("، ")}</span>}
-                              {corequisites.length > 0 && <span><b>هم‌نیاز:</b> {corequisites.map((item) => item.code || item.name).join("، ")}</span>}
+                              {prerequisites.length > 0 && <span className="course-relation-prerequisite"><b>پیش‌نیاز:</b> {prerequisites.map((item) => item.name || item.code).join("، ")}</span>}
+                              {corequisites.length > 0 && <span className="course-relation-corequisite"><b>هم‌نیاز:</b> {corequisites.map((item) => item.name || item.code).join("، ")}</span>}
                             </>
                           ) : <span>ندارد</span>;
                         })()}

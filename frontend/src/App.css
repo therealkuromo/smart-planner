@@ -2816,3 +2816,55 @@ a {
 .export-color-4 strong { color: #9d174d; }
 .export-color-5 { background: #ecfeff; border-right-color: #06b6d4; }
 .export-color-5 strong { color: #155e75; }
+
+
+
+/* Refined contrast and relation labels */
+:root {
+  --background: #eef2fa;
+  --border: #dfe5f1;
+}
+.dashboard-content {
+  background: linear-gradient(180deg, #edf2ff 0, #f3f6fc 360px, #eef2fa 100%);
+}
+.overview-card {
+  border-color: #dce4f3;
+}
+.overview-card:nth-child(1) { background: linear-gradient(135deg, #ffffff, #edf2ff); }
+.overview-card:nth-child(2) { background: linear-gradient(135deg, #ffffff, #f2edff); }
+.overview-card:nth-child(3) { background: linear-gradient(135deg, #ffffff, #eaf8fb); }
+.overview-card:nth-child(4) { background: linear-gradient(135deg, #ffffff, #eaf7f1); }
+.content-panel {
+  border-color: #dce4f1;
+  background: linear-gradient(145deg, #ffffff 0%, #f9fbff 100%);
+  box-shadow: 0 8px 26px rgba(37, 59, 105, .055);
+}
+.panel-heading {
+  background: linear-gradient(90deg, #f1f4ff 0%, #fafbff 100%);
+}
+.course-list {
+  border-color: #d7e0f0;
+  box-shadow: 0 5px 18px rgba(37, 59, 105, .04);
+}
+.course-list-header {
+  background: linear-gradient(90deg, #e8edff, #f1f5ff);
+  color: #43558b;
+}
+.course-list-row:nth-child(even) { background: #f8faff; }
+.course-list-row:hover { background: #edf2ff; }
+.course-list-row.is-selected { background: #e8edff; }
+.course-list-requirements span {
+  width: fit-content;
+  padding: 1px 7px;
+  border-radius: 6px;
+}
+.course-relation-prerequisite {
+  background: #eaf0ff;
+  color: #3655ae;
+}
+.course-relation-prerequisite b { color: #2947a0; }
+.course-relation-corequisite {
+  background: #e6f7f5;
+  color: #087c78;
+}
+.course-relation-corequisite b { color: #086c68; }

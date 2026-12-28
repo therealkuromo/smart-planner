@@ -539,3 +539,37 @@
     width: 100%;
   }
 }
+
+
+/* Admin workspace refresh: flatter hierarchy and compact navigation */
+.admin-overview { display: flex; gap: 0; padding: 14px 4px; border-top: 1px solid #e9edf4; border-bottom: 1px solid #e9edf4; background: transparent; }
+.admin-overview > div { flex: 1; min-width: 0; padding: 4px 20px; border: 0; border-left: 1px solid #edf0f5; border-radius: 0; background: transparent; gap: 5px; }
+.admin-overview > div:last-child { border-left: 0; }
+.admin-overview strong { font-size: 22px; }
+.admin-layout { grid-template-columns: 1fr; gap: 14px; }
+.admin-sidebar { position: static; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 10px; border-radius: 12px; }
+.admin-sidebar h3 { width: 100%; margin: 2px 8px 7px; }
+.admin-nav-item { width: auto; margin: 0; padding: 10px 13px; }
+.admin-content { padding: 22px; }
+.admin-form, .admin-list { border: 0; border-radius: 0; padding: 18px 0; margin-bottom: 10px; }
+.admin-form { border-bottom: 1px solid #edf0f5; }
+.admin-list { padding-top: 20px; }
+.admin-item { padding: 13px 4px; }
+.admin-item:hover { background: #fafbff; }
+.admin-alert { position: relative; margin: 0; width: min(420px, calc(100vw - 32px)); box-shadow: 0 12px 35px rgba(16,24,40,.16); background: #fff; }
+.admin-toast-stack { position: fixed; z-index: 1100; left: 22px; bottom: 22px; display: grid; gap: 10px; pointer-events: none; }
+.admin-toast-stack .admin-alert { pointer-events: auto; }
+.admin-toast-stack .admin-alert.error { background: #fff; }
+.admin-toast-stack .admin-alert.success { background: #fff; }
+@media (max-width: 900px) {
+  .admin-layout { grid-template-columns: 1fr; }
+  .admin-sidebar { display: flex; }
+  .admin-sidebar h3 { width: 100%; }
+}
+@media (max-width: 600px) {
+  .admin-overview { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .admin-overview > div { padding: 4px 8px; border-left: 0; }
+  .admin-overview strong { font-size: 18px; }
+  .admin-content { padding: 15px; }
+  .admin-toast-stack { left: 12px; bottom: 12px; }
+}

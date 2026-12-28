@@ -275,6 +275,17 @@ public class TermCourseOfferingGroupsController : ControllerBase
     [HttpDelete("~/api/term-course-offering-groups/{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
+        if (!await _db.CourseGroups.AnyAsync(x => x.Id == id && x.TermCourseOfferingId != null))
+            return NotFound(new { Message = "گروه پیدا نشد." });
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        await SmartPlanner.API.Services.AdminCascadeDelete.DeleteGroupAsync(_db, id);
+        await transaction.CommitAsync();
+        return NoContent();
+    }
+    [HttpDelete("~/api/term-course-offering-groups/{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id)
+    {
         var group = await _db.CourseGroups
             .Include(x => x.TermCourseOffering)
                 .ThenInclude(x => x!.AcademicTerm)

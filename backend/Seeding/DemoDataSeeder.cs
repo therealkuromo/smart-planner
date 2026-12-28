@@ -261,15 +261,6 @@ public static class DemoDataSeeder
         var courseByCode = programCourses.ToDictionary(
             x => x.LocalCode);
 
-        foreach (var code in ActiveCourseCodes)
-        {
-            if (!courseByCode.ContainsKey(code))
-            {
-                throw new InvalidOperationException(
-                    $"درس فعال {code} در برنامه درسی پیدا نشد.");
-            }
-        }
-
         foreach (var code in DuplicateCourseCodes)
         {
             if (courseByCode.TryGetValue(code, out var duplicate))
@@ -280,7 +271,10 @@ public static class DemoDataSeeder
 
         foreach (var code in ActiveCourseCodes)
         {
-            courseByCode[code].IsActive = true;
+            if (courseByCode.TryGetValue(code, out var course))
+            {
+                course.IsActive = true;
+            }
         }
 
         var offerings = await db.TermCourseOfferings
@@ -299,19 +293,16 @@ public static class DemoDataSeeder
                 offering.ProgramCourse.LocalCode);
         }
 
-        foreach (var code in ActiveCourseCodes)
-        {
-            if (!offeringByCode.ContainsKey(code))
-            {
-                throw new InvalidOperationException(
-                    $"ارائه درس {code} برای نیمسال ۴۰۵۲ پیدا نشد.");
-            }
-        }
-
         foreach (var relation in Relations)
         {
-            var courseId = courseByCode[relation.CourseCode].Id;
-            var relatedId = courseByCode[relation.RelatedCode].Id;
+            if (!courseByCode.TryGetValue(relation.CourseCode, out var course) ||
+                !courseByCode.TryGetValue(relation.RelatedCode, out var relatedCourse))
+            {
+                continue;
+            }
+
+            var courseId = course.Id;
+            var relatedId = relatedCourse.Id;
 
             var existingRelation =
                 await db.ProgramCourseRelations.FirstOrDefaultAsync(x =>
@@ -360,9 +351,10 @@ public static class DemoDataSeeder
             var code = codeByOfferingId[
                 group.TermCourseOfferingId!.Value];
 
-            var seed = seedByCode.TryGetValue(code, out var activeSeed)
-                ? activeSeed
-                : CourseSeeds[0];
+            if (!seedByCode.TryGetValue(code, out var seed))
+            {
+                continue;
+            }
 
             group.InstructorId =
                 instructorMap[seed.InstructorCode].Id;
@@ -370,7 +362,10 @@ public static class DemoDataSeeder
 
         foreach (var seed in CourseSeeds)
         {
-            var offering = offeringByCode[seed.Code];
+            if (!offeringByCode.TryGetValue(seed.Code, out var offering))
+            {
+                continue;
+            }
 
             var group = allTermGroups.FirstOrDefault(x =>
                 x.TermCourseOfferingId == offering.Id &&
@@ -403,7 +398,10 @@ public static class DemoDataSeeder
 
         foreach (var (code, seed) in SecondGroups)
         {
-            var offering = offeringByCode[code];
+            if (!offeringByCode.TryGetValue(code, out var offering))
+            {
+                continue;
+            }
 
             var group = allTermGroups.FirstOrDefault(x =>
                 x.TermCourseOfferingId == offering.Id &&
@@ -439,7 +437,7 @@ public static class DemoDataSeeder
 
         Console.WriteLine("======================================");
         Console.WriteLine("SMART PLANNER DEMO DATA UPDATED");
-        Console.WriteLine($"Active term courses: {ActiveCourseCodes.Length}");
+        Console.WriteLine($"Existing demo term offerings: {offerings.Count(x => x.IsActive)}");
         Console.WriteLine($"Demo instructors: {InstructorSeeds.Length}");
         Console.WriteLine($"Additional groups: {SecondGroups.Count}");
         Console.WriteLine($"Program relations: {Relations.Length}");

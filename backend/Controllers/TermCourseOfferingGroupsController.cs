@@ -283,47 +283,6 @@ public class TermCourseOfferingGroupsController : ControllerBase
         await transaction.CommitAsync();
         return NoContent();
     }
-    [HttpDelete("~/api/term-course-offering-groups/{id:guid}")]
-    public async Task<IActionResult> Delete(Guid id)
-    {
-        var group = await _db.CourseGroups
-            .Include(x => x.TermCourseOffering)
-                .ThenInclude(x => x!.AcademicTerm)
-            .FirstOrDefaultAsync(x =>
-                x.Id == id &&
-                x.TermCourseOfferingId != null);
-
-        if (group is null)
-            return NotFound(new { Message = "گروه جدید پیدا نشد." });
-
-        if (!group.TermCourseOffering!.IsActive)
-            return BadRequest(new { Message = "ارائه درس غیرفعال است." });
-
-        if (group.TermCourseOffering.AcademicTerm.Status ==
-            AcademicTermStatus.Archived)
-        {
-            return BadRequest(new
-            {
-                Message = "امکان حذف گروه از نیمسال بایگانی‌شده وجود ندارد."
-            });
-        }
-
-        _db.CourseGroups.Remove(group);
-
-        try
-        {
-            await _db.SaveChangesAsync();
-        }
-        catch (DbUpdateException)
-        {
-            return Conflict(new
-            {
-                Message = "این گروه به اطلاعات دیگری وابسته است و قابل حذف نیست."
-            });
-        }
-
-        return NoContent();
-    }
 }
 
 public class CreateOfferingGroupRequest

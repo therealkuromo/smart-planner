@@ -289,11 +289,6 @@ function App() {
   useEffect(() => {
     let cancelled = false;
 
-    if (selectedCourses.length === 0) {
-      setCourseRequirements({});
-      return undefined;
-    }
-
     const loadRequirements = async () => {
       const entries = await Promise.all(selectedCourses.map(async (courseId) => {
         try {
@@ -1922,7 +1917,7 @@ function App() {
                   ) : (
                     meetings.map((meeting, index) => (
                       <div
-                        className={`schedule-export-meeting export-color-${index % 4}`}
+                        className={`schedule-export-meeting export-color-${Math.max(0, selectedPlanCourses.findIndex((course) => course.courseId === meeting.courseId)) % 6}`}
                         key={`${meeting.meetingId || meeting.groupId}-${index}`}
                       >
                         <strong>

@@ -234,7 +234,7 @@ function App() {
       const instructors = Array.isArray(instructorsResponse) ? instructorsResponse : [];
       const instructorById = Object.fromEntries(instructors.map((item) => [item.id, item]));
       const currentCourses = offerings.map((offering) => {
-        const pc = offering.programCourse || programCourses.find((item) => item.id === offering.programCourseId) || {};
+        const pc = programCourses.find((item) => item.id === offering.programCourseId) || offering.programCourse || {};
         const catalog = pc.catalogCourse || pc.catalog || {};
         return {
           id: pc.id || offering.programCourseId,

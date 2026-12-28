@@ -240,35 +240,14 @@ public class ProgramCoursesController : ControllerBase
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
-        var course = await _db.ProgramCourses.FindAsync(id);
+        if (!await _db.ProgramCourses.AnyAsync(x => x.Id == id))
+            return NotFound(new { Message = "درس برنامه آموزشی پیدا نشد." });
 
-        if (course is null)
-            return NotFound(new
-            {
-                Message = "درس برنامه آموزشی پیدا نشد."
-            });
-
-        var hasOfferings = await _db.TermCourseOfferings
-            .AnyAsync(x => x.ProgramCourseId == id);
-
-        var hasRelations = await _db.ProgramCourseRelations
-            .AnyAsync(x =>
-                x.ProgramCourseId == id ||
-                x.RelatedProgramCourseId == id);
-
-        if (hasOfferings || hasRelations)
-            return Conflict(new
-            {
-                Message = "این درس در نیمسال یا رابطه پیش‌نیاز/هم‌نیاز استفاده شده است."
-            });
-
-        _db.ProgramCourses.Remove(course);
-        await _db.SaveChangesAsync();
-
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        await SmartPlanner.API.Services.AdminCascadeDelete.DeleteProgramCourseAsync(_db, id);
+        await transaction.CommitAsync();
         return NoContent();
     }
-
-    // POST: api/program-courses/{id}/relations
     [HttpPost("{id:guid}/relations")]
     public async Task<IActionResult> AddRelation(
         Guid id,

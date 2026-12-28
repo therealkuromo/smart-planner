@@ -2798,12 +2798,14 @@ a {
 @media (max-width: 850px) {
   .course-list-header { display: none; }
   .course-list-row { grid-template-columns: 34px minmax(0,1fr) 55px 85px; gap: 8px; }
+  .course-list-requirements,
   .course-list-meetings { grid-column: 2 / -1; }
   .requirements-groups { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {
   .course-list-row { grid-template-columns: 28px minmax(0,1fr) 42px; }
   .course-list-code { grid-column: 2; }
+  .course-list-requirements,
   .course-list-meetings { grid-column: 2 / -1; }
   .requirement-status { display: none; }
   .toast-stack { left: 12px; bottom: 12px; width: calc(100vw - 24px); }

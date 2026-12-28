@@ -90,6 +90,7 @@ function App() {
 
   const [selectedCourses, setSelectedCourses] = useState([]);
   const [passedCourses, setPassedCourses] = useState([]);
+  const [courseRequirements, setCourseRequirements] = useState({});
   const [preferredGroups, setPreferredGroups] = useState({});
   const exportRef = useRef(null);
   const [exporting, setExporting] = useState(false);
@@ -97,7 +98,7 @@ function App() {
   const [maxCredits, setMaxCredits] = useState(20);
 
   const [preferredDays, setPreferredDays] = useState([0, 1, 2, 3, 4]);
-  const [preferredTimes, setPreferredTimes] = useState([]);
+  const [preferredTimes, setPreferredTimes] = useState(() => timeSlots.map(({ startTime, endTime }) => ({ startTime, endTime })));
 
   const [plans, setPlans] = useState([]);
   const [selectedPlan, setSelectedPlan] = useState(0);
@@ -289,6 +290,42 @@ function App() {
     };
   }, [loadData]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    if (selectedCourses.length === 0) {
+      setCourseRequirements({});
+      return undefined;
+    }
+
+    const loadRequirements = async () => {
+      const entries = await Promise.all(selectedCourses.map(async (courseId) => {
+        try {
+          const detail = await apiGet("/api/program-courses/" + courseId);
+          const relations = (detail.relations || []).map((relation) => ({
+            id: relation.relatedProgramCourseId,
+            type: relation.type,
+            code: relation.relatedCourse?.localCode || "",
+            name: relation.relatedCourse?.title || "درس مرتبط",
+            credits: relation.relatedCourse?.credits ?? 0,
+          }));
+          return [courseId, relations];
+        } catch (err) {
+          console.error("Load course requirements:", err);
+          return [courseId, []];
+        }
+      }));
+
+      if (!cancelled) setCourseRequirements(Object.fromEntries(entries));
+    };
+
+    void loadRequirements();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCourses, apiGet]);
+
   function togglePassedCourse(courseId) {
     if (isConfirmed) return;
 
@@ -442,6 +479,7 @@ function App() {
       if (group?.meetings?.length) {
         return group.meetings.map((meeting) => ({
           meetingId: meeting.id,
+          courseId: course.courseId,
           courseName: course.name,
           dayOfWeek: normalizeDay(meeting.dayOfWeek),
           startTime: meeting.startTime,
@@ -453,6 +491,8 @@ function App() {
         .filter((meeting) => meeting.groupId === course.selectedGroupId)
         .map((meeting) => ({
           ...meeting,
+          courseId: course.courseId,
+          courseName: course.name,
           dayOfWeek: normalizeDay(meeting.dayOfWeek),
         }));
     });
@@ -976,19 +1016,22 @@ function App() {
             </div>
           )}
 
-          {error && (
-            <div className="system-alert alert-error">
-              <span className="alert-symbol">!</span>
-              <span>{error}</span>
-            </div>
-          )}
-
-          {notice && (
-            <div className="system-alert alert-success">
-              <span className="alert-symbol">✓</span>
-              <span>{notice}</span>
-            </div>
-          )}
+          <div className="toast-stack" aria-live="polite" aria-atomic="true">
+            {error && (
+              <div className="system-toast toast-error" role="alert">
+                <span className="alert-symbol">!</span>
+                <span>{error}</span>
+                <button type="button" aria-label="بستن اعلان" onClick={() => setError("")}>×</button>
+              </div>
+            )}
+            {notice && (
+              <div className="system-toast toast-success" role="status">
+                <span className="alert-symbol">✓</span>
+                <span>{notice}</span>
+                <button type="button" aria-label="بستن اعلان" onClick={() => setNotice("")}>×</button>
+              </div>
+            )}
+          </div>
 
           <form onSubmit={generatePlans}>
             <section className="content-panel" id="courses">
@@ -1028,42 +1071,48 @@ function App() {
                 )}
               </div>
 
-              <div className="modern-course-grid">
+              <div className="course-list" role="list">
+                <div className="course-list-header">
+                  <span>انتخاب</span>
+                  <span>نام درس</span>
+                  <span>واحد</span>
+                  <span>کد درس</span>
+                  <span>جلسات ارائه</span>
+                </div>
                 {filteredCourses.map((course) => {
                   const checked = selectedCourses.includes(course.id);
+                  const groups = groupsByCourse[course.id] || [];
 
                   return (
                     <label
                       key={course.id}
-                      className={`modern-course-card ${checked ? "is-selected" : ""}`}
+                      className={`course-list-row ${checked ? "is-selected" : ""}`}
+                      role="listitem"
                     >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={isConfirmed}
-                        onChange={() => toggleCourse(course.id)}
-                      />
-
-                      <div className="modern-course-top">
-                        <span className="course-code">{course.code}</span>
-                        <span className="course-checkbox">
-                          {checked ? "✓" : ""}
-                        </span>
-                      </div>
-
-                      <strong className="modern-course-name">
-                        {course.name}
-                      </strong>
-
-                      <div className="modern-course-bottom">
-                        <span className="course-credit">
-                          <strong>{course.credits}</strong>
-                          واحد درسی
-                        </span>
-                        <span className="course-select-label">
-                          {checked ? "انتخاب شده" : "انتخاب درس"}
-                        </span>
-                      </div>
+                      <span className="course-list-check">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={isConfirmed}
+                          onChange={() => toggleCourse(course.id)}
+                        />
+                      </span>
+                      <strong className="course-list-name">{course.name}</strong>
+                      <span className="course-list-credits">{course.credits}</span>
+                      <span className="course-list-code">{course.code || "—"}</span>
+                      <span className="course-list-meetings">
+                        {groups.length === 0 ? "گروهی ثبت نشده" : groups.map((group) => {
+                          const meetings = (group.meetings || []).map((meeting) => {
+                            const day = days.find((item) => item.value === normalizeDay(meeting.dayOfWeek))?.label || "روز نامشخص";
+                            return day + " " + formatTime(meeting.startTime) + " تا " + formatTime(meeting.endTime);
+                          });
+                          return (
+                            <span className="course-list-meeting-group" key={group.id}>
+                              <b>گروه {group.groupNumber}:</b> {meetings.length ? meetings.join("، ") : "زمان ثبت نشده"}
+                            </span>
+                          );
+                        })}
+                      </span>
                     </label>
                   );
                 })}
@@ -1241,44 +1290,67 @@ function App() {
                 <div className="panel-heading-main">
                   <span className="section-number">۰۳</span>
                   <div>
-                    <h2>دروس گذرانده‌شده</h2>
-                    <p>
-                      درس‌هایی را که در نیمسال‌های قبلی با موفقیت گذرانده‌ای
-                      مشخص کن.
-                    </p>
+                    <h2>پیش‌نیازها و هم‌نیازها</h2>
+                    <p>با انتخاب هر درس، فقط روابط آموزشی همان درس نمایش داده می‌شوند. درس‌هایی را که قبلاً گذرانده‌ای علامت بزن.</p>
                   </div>
                 </div>
-                <span className="panel-counter">
-                  {passedCourses.length} درس انتخاب‌شده
-                </span>
+                <span className="panel-counter">{passedCourses.length} درس مرتبطِ گذرانده‌شده</span>
               </div>
 
-              <div className="passed-course-grid">
-                {passedOptions.map((course) => (
-                  <label
-                    key={course.id}
-                    className={`passed-course-card ${passedCourses.includes(course.id) ? "passed-selected" : ""}`}
-                  >
-                    <input
-                      type="checkbox"
-                      disabled={isConfirmed}
-                      checked={passedCourses.includes(course.id)}
-                      onChange={() => togglePassedCourse(course.id)}
-                    />
-                    <span className="passed-check">
-                      {passedCourses.includes(course.id) ? "✓" : ""}
-                    </span>
-                    <span className="passed-course-name">{course.name}</span>
-                    <small>{course.code}</small>
-                  </label>
-                ))}
+              {selectedCourses.length === 0 ? (
+                <div className="empty-state">برای مشاهده پیش‌نیازها و هم‌نیازها، ابتدا یک درس از فهرست بالا انتخاب کن.</div>
+              ) : (
+                <div className="requirements-list">
+                  {courses.filter((course) => selectedCourses.includes(course.id)).map((course) => {
+                    const relations = courseRequirements[course.id] || [];
+                    const prerequisites = relations.filter((relation) => relation.type === 0 || relation.type === "Prerequisite");
+                    const corequisites = relations.filter((relation) => relation.type === 1 || relation.type === "Corequisite");
 
-                {passedOptions.length === 0 && (
-                  <div className="empty-state">
-                    در حال حاضر درس دیگری برای نمایش وجود ندارد.
-                  </div>
-                )}
-              </div>
+                    return (
+                      <div className="requirements-course" key={course.id}>
+                        <div className="requirements-course-title">
+                          <strong>{course.name}</strong>
+                          <span>{course.code}</span>
+                        </div>
+                        {relations.length === 0 ? (
+                          <p className="requirements-empty">برای این درس پیش‌نیاز یا هم‌نیازی ثبت نشده است.</p>
+                        ) : (
+                          <div className="requirements-groups">
+                            {[
+                              { title: "پیش‌نیازها", items: prerequisites, kind: "prerequisite" },
+                              { title: "هم‌نیازها", items: corequisites, kind: "corequisite" },
+                            ].filter((group) => group.items.length > 0).map((group) => (
+                              <div className="requirements-group" key={group.kind}>
+                                <h4>{group.title}</h4>
+                                {group.items.map((relation) => {
+                                  const alreadySelected = selectedCourses.includes(relation.id);
+                                  const passed = passedCourses.includes(relation.id);
+                                  return (
+                                    <label className="requirement-row" key={relation.id}>
+                                      <input
+                                        type="checkbox"
+                                        checked={passed}
+                                        disabled={isConfirmed}
+                                        onChange={() => togglePassedCourse(relation.id)}
+                                      />
+                                      <span className="requirement-course-info">
+                                        <strong>{relation.name}</strong>
+                                        <small>{relation.code} · {relation.credits} واحد</small>
+                                      </span>
+                                      {alreadySelected && <span className="requirement-status">در انتخاب این ترم</span>}
+                                      <span className="requirement-check-label">{passed ? "قبلاً گذرانده‌ام" : "قبلاً نگذرانده‌ام"}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </section>
 
             <section className="content-panel">
@@ -1607,7 +1679,7 @@ function App() {
                               ) : (
                                 meetings.map((meeting, index) => (
                                   <div
-                                    className={`modern-meeting-card meeting-color-${index % 4}`}
+                                    className={`modern-meeting-card meeting-color-${Math.max(0, selectedPlanCourses.findIndex((course) => course.courseId === meeting.courseId)) % 6}`}
                                     key={`${meeting.meetingId || meeting.groupId}-${index}`}
                                   >
                                     <strong>{meeting.courseName}</strong>
